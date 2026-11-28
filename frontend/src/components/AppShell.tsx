@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BookOpen, Building2, CalendarDays, CalendarRange, Clock3, DoorOpen, FolderTree, GraduationCap, KeyRound, LayoutDashboard, Layers, LogOut, Moon, Sun, UserCog, Users, Wand2, Link2, Siren, Bell, CalendarClock, Contact, Plane, SlidersHorizontal, Shapes } from "lucide-react";
+import { BookOpen, Building2, CalendarDays, CalendarRange, Clock3, DoorOpen, FolderTree, GraduationCap, KeyRound, LayoutDashboard, Layers, LogOut, Moon, Sun, UserCog, Users, Wand2, Link2, Siren, Bell, CalendarClock, Contact, Plane, SlidersHorizontal, Shapes, Sparkles, MessageSquareText, PieChart } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth, type Role } from "../lib/auth";
@@ -20,6 +20,9 @@ export const NAV: NavItem[] = [
   { to: "/my/electives", label: "Electives", icon: Shapes, roles: ["STUDENT"], group: "" },
   { to: "/directory", label: "Directory", icon: Contact, roles: ["FACULTY", "STUDENT"], group: "" },
   { to: "/notifications", label: "Notifications", icon: Bell, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
+  { to: "/reports", label: "Reports", icon: PieChart, roles: A, group: "Scheduling" },
+  { to: "/ask", label: "Ask", icon: MessageSquareText, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
+  { to: "/assistant", label: "AI setup assistant", icon: Sparkles, roles: A, group: "Setup" },
   { to: "/terms", label: "Terms", icon: CalendarRange, roles: A, group: "Setup" },
   { to: "/shifts", label: "Shifts & periods", icon: Clock3, roles: A, group: "Setup" },
   { to: "/departments", label: "Departments", icon: Building2, roles: A, group: "Setup" },

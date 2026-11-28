@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, CalendarClock, ChevronLeft, ChevronRight, Clock4, Send } from "lucide-react";
 import { useState } from "react";
 import type { Row } from "../components/ResourcePage";
+import DownloadButton from "../components/DownloadButton";
 import { SessionLine, StatusBadge } from "../components/SessionDetails";
 import TimetableGrid, { type Entry } from "../components/TimetableGrid";
 import { Alert, Badge, Button, Card, Empty, errorText, Input, Modal, PageHeader, Spinner, Stat } from "../components/ui";
@@ -31,6 +32,17 @@ function SessionModal({ s, onClose }: { s: Entry; onClose: () => void }) {
   );
 }
 
+function CalendarSubscribe() {
+  const [url, setUrl] = useState("");
+  const m = useMutation({ mutationFn: () => api<{ path: string }>("/me/calendar-token/", { method: "POST" }), onSuccess: (d) => setUrl(`${window.location.origin}${d.path}`) });
+  return url ? (
+    <div className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs">
+      <span className="max-w-72 truncate font-mono">{url}</span>
+      <button className="text-primary" onClick={() => navigator.clipboard?.writeText(url)}>Copy</button>
+    </div>
+  ) : <Button variant="ghost" className="border border-border" onClick={() => m.mutate()} title="Private link for Google/Apple/Outlook calendar; creating a new one disables the old link">Subscribe in calendar app</Button>;
+}
+
 export function MySchedule() {
   const [start, setStart] = useState(() => monday(new Date()));
   const [open, setOpen] = useState<Entry | null>(null);
@@ -49,6 +61,8 @@ export function MySchedule() {
           <Button variant="ghost" onClick={() => shift(-7)} aria-label="Previous week"><ChevronLeft size={16} /></Button>
           <Button variant="ghost" onClick={() => setStart(monday(new Date()))}>This week</Button>
           <Button variant="ghost" onClick={() => shift(7)} aria-label="Next week"><ChevronRight size={16} /></Button>
+          <DownloadButton path={`/exports/schedule.ics?from=${iso(start)}`} name="timetable.ics" label=".ics" />
+          <CalendarSubscribe />
         </>} />
       <p className="mb-3 text-sm text-muted">{iso(start)} → {iso(end)}</p>
       {q.isLoading ? <Spinner /> : q.error ? <Alert>{errorText(q.error)}</Alert> : q.data?.detail ? <Alert tone="warning">{q.data.detail}</Alert> : !sessions.length ? (

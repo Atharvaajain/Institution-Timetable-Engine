@@ -42,10 +42,34 @@
 - UI: Substitutions desk (absence → affected classes → substitute/room/reschedule/cancel, day overview, revoke),
   faculty & student home, weekly effective timetable, leave, availability, electives, directory, notifications.
 
-## Remaining
-- **Phase 4:** AI setup assistant (confirm-before-save), read-only chatbot on `tt_readonly` + RLS, PDF/Excel/ICS,
-  reports, security review, deployment.
+## Phase 4 — AI, reports, exports, finalisation ✅
+- `apps.ai`: provider-independent adapter (OpenAI-compatible; OpenAI/Groq/Gemini), optional. Setup assistant:
+  prompt or pasted JSON → dry-run validation with the manual-entry serializers → explicit `{"confirm": true}`.
+  Chatbot: whitelisted read-only tools on the `readonly` DB alias (SELECT-only role, RLS by `app.institution_id`,
+  read-only transactions, 5 s timeout); `/ai/tools/<name>/` quick answers work without AI.
+- `apps.reports`: room utilisation, faculty workload, compliance (+ published hash integrity); PDF/Excel timetable
+  exports, Excel reports, ICS export and private calendar feed.
+- Deployment: Dockerfile (single origin, WhiteNoise, gunicorn), docker-compose (db roles init, redis, web, worker),
+  `deploy/env.example`; CI adds read-only role, pip-audit, npm audit, `check --deploy`, Docker build.
+- UI: AI setup assistant, Ask (chat + quick answers), Reports, PDF/Excel/ICS buttons, calendar subscription.
+
+## Latest verification (2026-11-28, executed in the cloud container)
+- Backend `pytest`: **68 passed** (core engine + property tests, auth, tenant-leak suite, generation, editing/publishing,
+  DB immutability/exclusion guards, substitutions/effective timetable, AI with real SELECT-only role, reports/exports).
+- Frontend: typecheck ✅, vitest **3 passed**, production build ✅.
+- Security: `pip-audit` and `npm audit --omit=dev` → 0 known vulnerabilities; `check --deploy` → only HSTS
+  subdomain/preload notices (opt-in via `DJANGO_HSTS_SUBDOMAINS`/`DJANGO_HSTS_PRELOAD`).
+- Browser (Playwright) runs: login/session restore, generate → drag-and-drop move → undo, publish, absence →
+  ranked substitute → student notification, faculty leave, reports, quick answers, setup assistant confirm,
+  PDF and ICS downloads.
+- Production path: built SPA + `collectstatic` + gunicorn with `DEBUG=0` serves SPA routes, assets and API.
+- Not verified here: `docker build` (Docker Hub returned HTTP 429 to this environment; the CI job builds it) and
+  live AI provider calls (no API key configured; covered by tests with a scripted provider).
+
+## Remaining / suggested next steps
+- Configure an AI key (`AI_PROVIDER`, `AI_API_KEY`) and try the assistant/chatbot against a real provider.
+- Choose hosting, then deploy with `docker compose` behind TLS.
+- Optional: e-mail delivery for notifications, CSV bulk import, per-batch gap report, optional CSP header.
 
 ## Next task
-Phase 2: add `publish`, `clone`, `changesets`, `drop-targets`, `diff` actions to `VersionViewSet`
-(all validated by `timetable_core.validator`), then build the frontend data-management screens.
+Merge PR #1 after review, then deploy (see README → Deploy) and set the AI provider key if AI features are wanted.

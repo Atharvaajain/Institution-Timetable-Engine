@@ -3,6 +3,7 @@ import { ArrowLeft, Lock, Redo2, RefreshCw, ShieldCheck, Undo2, Unlock } from "l
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Row } from "../components/ResourcePage";
+import DownloadButton from "../components/DownloadButton";
 import TimetableGrid, { type Entry, type GridRow, type Target } from "../components/TimetableGrid";
 import { Alert, Badge, Button, Card, errorText, Select, Spinner } from "../components/ui";
 import { api } from "../lib/api";
@@ -192,6 +193,12 @@ export default function TimetableView() {
             {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           </Select>
         </div>
+        {mode !== "day" && sel && (
+          <>
+            <DownloadButton path={`/exports/timetable/?version=${id}&${mode}=${sel}`} name="timetable.pdf" label="PDF" />
+            <DownloadButton path={`/exports/timetable/?version=${id}&${mode}=${sel}&as=xlsx`} name="timetable.xlsx" label="Excel" />
+          </>
+        )}
       </div>
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
         <TimetableGrid rows={view.rows} entries={view.list} rowOf={view.rowOf} meta={metaFor(mode)} editable={editable && mode !== "day"}
