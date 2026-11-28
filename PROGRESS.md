@@ -53,7 +53,10 @@ exercised by automated tests or by a browser run against the real backend; nothi
     conflict; CI caught it intermittently). Fixed; the lock test now always covers an elective, and inconsistent
     elective locks get their own explanation.
 11. **Creating a non-superuser without an institution in Django admin raised a 500**; now a form error.
-12. **Deployment readiness:** `DATABASE_URL` support, health check that works behind platform proxies (200/503 with
+12. **Production image could not queue generations** (HTTP 500): Celery's Redis transport needs `packaging`, which
+    only the development tools had installed. Caught by the new CI container smoke test; reproduced with a clean
+    production-only install, fixed in `pyproject.toml`, and re-verified there (generation through the worker passes).
+13. **Deployment readiness:** `DATABASE_URL` support, health check that works behind platform proxies (200/503 with
     database and Redis status), JSON error responses for the API, automatic read-only role setup, recovery of
     generation jobs interrupted by restarts, superuser/demo creation from environment variables, gunicorn without a
     home-directory control socket, Docker `HEALTHCHECK`, Render Blueprint, `deploy/smoke_test.py` (also run in CI).
