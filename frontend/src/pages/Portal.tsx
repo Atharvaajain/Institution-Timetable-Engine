@@ -6,6 +6,7 @@ import DownloadButton from "../components/DownloadButton";
 import { SessionLine, StatusBadge } from "../components/SessionDetails";
 import TimetableGrid, { type Entry } from "../components/TimetableGrid";
 import { Alert, Badge, Button, Card, Empty, errorText, Input, Modal, PageHeader, Spinner, Stat } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api, type Page } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useList } from "../lib/term";
@@ -133,10 +134,13 @@ export function PortalHome() {
 
 export function MyLeave() {
   const qc = useQueryClient();
+  const toast = useToast();
   const list = useQuery({ queryKey: ["/leave-requests/"], queryFn: () => api<Page<Row>>("/leave-requests/?page_size=100").then((p) => p.results) });
   const [f, setF] = useState({ start_date: iso(new Date()), end_date: iso(new Date()), reason: "" });
-  const create = useMutation({ mutationFn: () => api("/leave-requests/", { method: "POST", json: f }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["/leave-requests/"] }); setF({ ...f, reason: "" }); } });
-  const cancel = useMutation({ mutationFn: (id: string) => api(`/leave-requests/${id}/cancel/`, { method: "POST" }), onSuccess: () => qc.invalidateQueries({ queryKey: ["/leave-requests/"] }) });
+  const create = useMutation({ mutationFn: () => api("/leave-requests/", { method: "POST", json: f }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["/leave-requests/"] }); toast("Leave request sent to your coordinator."); setF({ ...f, reason: "" }); } });
+  const cancel = useMutation({ mutationFn: (id: string) => api(`/leave-requests/${id}/cancel/`, { method: "POST" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["/leave-requests/"] }); toast("Leave request cancelled."); }, onError: (e) => toast(errorText(e), "error") });
   const tone = (s: string) => (s === "APPROVED" ? "success" : s === "PENDING" ? "warning" : s === "REJECTED" ? "danger" : "neutral");
   return (
     <div>

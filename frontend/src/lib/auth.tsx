@@ -18,6 +18,7 @@ type AuthState = {
   login: (email: string, password: string) => Promise<void>;
   register: (body: { code: string; email: string; full_name: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
+  changePassword: (current_password: string, new_password: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -42,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     login: async (email, password) => accept(await api("/auth/login/", { method: "POST", json: { email, password } }, false)),
     register: async (body) => accept(await api("/auth/register/", { method: "POST", json: body }, false)),
+    changePassword: async (current_password, new_password) =>
+      accept(await api("/auth/change-password/", { method: "POST", json: { current_password, new_password } })),
     logout: async () => {
       await api("/auth/logout/", { method: "POST" }, false).catch(() => null);
       setAccessToken(null);

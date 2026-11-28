@@ -189,7 +189,8 @@ def _persist(version, problem, sessions, entries, changed, added, removed):
 
 def free_rooms(problem, sessions: list[Session], day: int, start: int, end: int, req=None, exclude=()) -> list[dict]:
     busy = {s.room_id for s in sessions if s.id not in exclude and s.day == day and overlaps(s.start, s.end, start, end)}
-    rooms = [r for r in problem.rooms.values() if r.id not in busy and (req is None or room_fits(problem, req, r))]
+    rooms = [r for r in problem.rooms.values() if r.id not in busy and (req is None or room_fits(problem, req, r))
+             and not any(iv.day == day and overlaps(start, end, iv.start, iv.end) for iv in r.unavailable)]
     return [{"id": r.id, "code": r.name, "capacity": r.capacity, "room_type": r.room_type}
             for r in sorted(rooms, key=lambda r: (r.capacity, r.name))]
 
@@ -235,7 +236,7 @@ def drop_targets(version: TimetableVersion, entry_id: str) -> dict:
         status, suggested = "ok" if not warnings else "warning", None
         if hard:
             status = "blocked"
-            if all(v.code == "ROOM_CLASH" for v in hard):
+            if all(v.code in ("ROOM_CLASH", "ROOM_UNAVAILABLE") for v in hard):
                 alternatives = free_rooms(problem, list(sessions.values()), b.day, b.start, b.end, req, exclude=moving_ids)
                 if alternatives:
                     status, suggested = "room", alternatives[0]

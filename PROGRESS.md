@@ -1,77 +1,73 @@
 # Progress
 
-## Phase 1 — Foundation + Backend + Solver ✅
+## Status (audit of 2026-11-28)
 
-- Monorepo: `backend/` (Django 5.2, DRF, Celery), `frontend/` (React 19, TS, Vite 8, Tailwind 4), CI workflow, `scripts/dev_setup.sh`.
-- PostgreSQL 16 with roles `tt_app` (app) and `tt_readonly` (SELECT-only, read-only transactions, 5 s timeout; used in Phase 4).
-- Auth: email login, JWT access token (memory) + rotating, blacklisted refresh token in httpOnly SameSite=Strict cookie,
-  `token_version` revocation, invitation-code sign-up (role/batch/faculty bound, hashed, expiring, use-limited).
-  Roles: SUPERUSER (Django admin only), ADMIN, FACULTY, STUDENT.
-- Tenancy: `TenantModel` (institution_id on every row), `TenantViewSet` / `TenantSerializer` (scoped querysets and FKs).
-- Models + CRUD APIs: departments (hierarchy), programs, rooms (type/features), faculty (limits, qualifications),
-  availability (clock minutes: UNAVAILABLE/AVOID/PREFERRED), courses, terms, shifts, batches + lab sub-batches,
-  elective groups, teaching assignments (combined classes, team teaching), calendar exceptions.
-- Scheduling policies: shift start, period length, periods/day, per-day overrides, breaks; computed period times
-  (`GET /shifts/{id}` → `slots`, live `POST /shifts/preview/`).
-- `timetable_core` (pure Python): time grid, shared validator, preflight, CP-SAT solver (hard + soft constraints,
-  locks, electives, sub-batches, hints), infeasibility diagnosis via assumption cores, verification gate.
-- Timetables: versions/entries/publications/generation jobs; Celery task with progress + cancel; DB exclusion
-  constraints (room/faculty overlap) and triggers (published versions immutable).
-- APIs: `/preflight/`, `/generation-jobs/` (+`cancel`), `/timetables/`, `/versions/` (+`entries`, `validate`).
-- Frontend: login/register (invite code), app shell (sidebar, dark mode, responsive), admin dashboard.
-- `manage.py seed_demo`: demo institution (2 unaligned shifts, lab groups, cross-shift faculty, open elective).
+All four phases are implemented and were re-verified end to end in an audit. Every item below marked ✅ was
+exercised by automated tests or by a browser run against the real backend; nothing is mocked except the AI provider.
 
-### Test results (executed in the cloud container, 2026-11-28)
-- Backend: `pytest` → **56 passed** (core engine incl. property tests, auth, tenant-leak suite, generation, DB guards).
-- Frontend: `npm run typecheck` ✅, `npm test` → 1 passed, `npm run build` ✅.
-- Benchmark (4 workers): 20 batches/384 sessions optimal in 27 s; 40 batches/764 sessions feasible + verified in 60 s.
+| Area | Status | How it was verified |
+|---|---|---|
+| Auth, 4 roles, invitations, JWT refresh cookie, password change | ✅ | pytest (`apps/accounts`), browser (login, session restore, password change) |
+| Institution isolation | ✅ | tenant-leak suite + API sweep: every route × admin/faculty/student/other-institution admin |
+| Data management (all setup screens) | ✅ | browser: create/edit/delete, every edit form saved unchanged, refusal of in-use deletes |
+| Scheduling policies, computed period times | ✅ | pytest (time grid, shift preview), browser (shift preview) |
+| Shared validator, clock-minute clashes, unaligned shifts | ✅ | `timetable_core` tests incl. property tests; solver output always re-validated |
+| CP-SAT generation, preflight, infeasibility diagnosis, locks | ✅ | pytest (core + API), browser (generate with progress) |
+| Faculty unavailability and **room unavailability** | ✅ | pytest: solver never uses closed rooms/unavailable faculty; added-later rules detected and repaired |
+| Faculty/room/batch clash rejection in the editor | ✅ | `test_scenarios.py` provokes each clash through the changeset API (422, nothing saved) |
+| Drag-and-drop editing, swap, lock, undo/redo | ✅ | pytest (changesets) + browser (drag → saved → undo) |
+| Draft → publish → rollback → clone → diff; publish refused with hard violations | ✅ | pytest (`test_editing.py`, `test_scenarios.py`) |
+| Published versions immutable | ✅ | API returns 409; PostgreSQL triggers reject UPDATE/DELETE (pytest) |
+| Emergency substitutions, effective timetable, notifications | ✅ | pytest (`apps/substitutions`), browser (absence → substitute → student notified) |
+| Faculty and student portals | ✅ | pytest (`/me/*`), browser (all portal pages, leave, availability, ICS, calendar link) |
+| AI setup assistant (confirm before save) | ✅ | pytest with a scripted provider; browser (paste JSON → review → confirm) |
+| Chatbot read-only | ✅ | pytest against the real SELECT-only role: writes and `accounts_user` access denied, other institutions invisible |
+| Reports, PDF/Excel/ICS exports | ✅ | pytest (file signatures, ICS line folding), browser downloads |
+| Production serving (gunicorn, WhiteNoise, CSP) | ✅ | `DEBUG=0` run: SPA routes, static assets, CSP header, app works in a browser under the CSP |
+| Docker image | ✅ in CI | builds in GitHub Actions; not buildable inside this container (Docker Hub HTTP 429) |
 
-## Phase 2 — Admin dashboard + timetable management ✅
-- API: changesets (move/swap/room/lock/faculty/add/remove; optimistic revision; rejects any *new* hard violation),
-  drop-targets, free-rooms, diff, history, publish (effective date), rollback (re-publish), clone, archive, publications.
-- UI: config-driven CRUD for all institution data, shift editor with live period preview, availability editor,
-  invitations (code shown once), users; Generate page (preflight, progress, cancel, diagnosis); version list;
-  time-axis grid (batch/faculty/room/day) with dnd-kit editing, swap, lock, room change, undo/redo, clash panel.
+## Issues found and fixed in the audit
 
-## Phase 3 — Emergency system + portals ✅
-- `apps.substitutions`: effective timetable resolver (publications × calendar × overrides), leave requests and
-  emergency absences, affected classes, ranked substitutes, free rooms/slots per date, overrides validated by the
-  shared validator on the effective day (base timetable untouched; DB triggers still guard published data).
-- `apps.notifications`: in-app notifications (publish, override, revoke, leave decisions), unread count.
-- Portals: `/me/summary`, `/me/schedule`, `/me/electives`; faculty self-service availability.
-- UI: Substitutions desk (absence → affected classes → substitute/room/reschedule/cancel, day overview, revoke),
-  faculty & student home, weekly effective timetable, leave, availability, electives, directory, notifications.
+1. **Deleting a record still in use crashed with HTTP 500** (8 resources, e.g. a room used by a timetable).
+   Now a 409 explaining what uses it (`apps/tenancy/api.py::safe_delete`), shown as an error toast.
+2. **Sign-in was not rate limited** (`throttle_scope` had no throttle class). Now: per-account sign-in limit
+   (10/min), per-IP sign-in/sign-up (120/min, campus NAT friendly), refresh (600/min), shared across workers via Redis.
+3. **Editing any record with an empty optional text field failed** ("This field may not be null") because the form
+   sent `null`. Fixed in `ResourcePage.tsx`, with a unit test; every edit form was then saved in the browser.
+4. **Room unavailability was missing** (required "unavailable room constraints"): added model, API, validator rule,
+   solver blocking, preflight explanation, free-room filtering (editor, substitutions, chatbot) and a Rooms-page editor.
+5. **Phone layout overflowed** on every page (header) and badly on Substitutions (grid column min-width). Fixed;
+   a crawl of every route for every role at 375 px and 1366 px now finds no overflow, runtime or API errors.
+6. **No success feedback** on saves/deletes/publishing: added toasts for all mutations, error toasts for refusals.
+7. **Change-password API had no screen**: added a Profile page.
+8. **Hardening:** CSP on the app page (inline theme script moved to a file), faculty phone numbers admin-only,
+   `seed_demo` refuses the default password when `DEBUG=0`.
+9. **Tests depending on one particular generated timetable** (failed in CI once): rewritten; solver-dependent
+   suites pass with 1, 2, 3, 4, 6 and 8 solver workers.
 
-## Phase 4 — AI, reports, exports, finalisation ✅
-- `apps.ai`: provider-independent adapter (OpenAI-compatible; OpenAI/Groq/Gemini), optional. Setup assistant:
-  prompt or pasted JSON → dry-run validation with the manual-entry serializers → explicit `{"confirm": true}`.
-  Chatbot: whitelisted read-only tools on the `readonly` DB alias (SELECT-only role, RLS by `app.institution_id`,
-  read-only transactions, 5 s timeout); `/ai/tools/<name>/` quick answers work without AI.
-- `apps.reports`: room utilisation, faculty workload, compliance (+ published hash integrity); PDF/Excel timetable
-  exports, Excel reports, ICS export and private calendar feed.
-- Deployment: Dockerfile (single origin, WhiteNoise, gunicorn), docker-compose (db roles init, redis, web, worker),
-  `deploy/env.example`; CI adds read-only role, pip-audit, npm audit, `check --deploy`, Docker build.
-- UI: AI setup assistant, Ask (chat + quick answers), Reports, PDF/Excel/ICS buttons, calendar subscription.
+## Latest verification (executed in this container)
 
-## Latest verification (2026-11-28, executed in the cloud container)
-- Backend `pytest`: **68 passed** (core engine + property tests, auth, tenant-leak suite, generation, editing/publishing,
-  DB immutability/exclusion guards, substitutions/effective timetable, AI with real SELECT-only role, reports/exports).
-- Frontend: typecheck ✅, vitest **3 passed**, production build ✅.
-- Security: `pip-audit` and `npm audit --omit=dev` → 0 known vulnerabilities; `check --deploy` → only HSTS
-  subdomain/preload notices (opt-in via `DJANGO_HSTS_SUBDOMAINS`/`DJANGO_HSTS_PRELOAD`).
-- Browser (Playwright) runs: login/session restore, generate → drag-and-drop move → undo, publish, absence →
-  ranked substitute → student notification, faculty leave, reports, quick answers, setup assistant confirm,
-  PDF and ICS downloads.
-- Production path: built SPA + `collectstatic` + gunicorn with `DEBUG=0` serves SPA routes, assets and API.
-- GitHub Actions CI (run 7, commit 159db82): backend (read-only role, pip-audit, `check --deploy`, pytest),
-  frontend (npm audit, typecheck, tests, build) and **Docker image build** all green. A day-swap test that depended
-  on the solver's particular timetable failed once in CI and was made solver-independent (commit 7ca3370).
-- Not verified: live AI provider calls (no API key configured; covered by tests with a scripted provider).
+- Backend: `ruff` clean, `makemigrations --check` clean, `manage.py check` clean, **pytest 88 passed** on a freshly
+  created database (all migrations applied from scratch), with CI's 2 solver workers.
+- Frontend: typecheck ✅, vitest **4 passed**, production build ✅, `npm audit --omit=dev` 0 vulnerabilities.
+- Browser (Playwright, real backend): route crawl for 3 roles × 2 viewports; CRUD + toasts; generate → drag move →
+  undo; substitution desk → notifications; portals; reports; quick answers; setup assistant; PDF/ICS downloads;
+  password change; production mode under CSP.
+- Repository: no `.env`, keys or credentials committed (only `backend/.env.example` with development defaults).
 
-## Remaining / suggested next steps
-- Configure an AI key (`AI_PROVIDER`, `AI_API_KEY`) and try the assistant/chatbot against a real provider.
-- Choose hosting, then deploy with `docker compose` behind TLS.
-- Optional: e-mail delivery for notifications, CSV bulk import, per-batch gap report, optional CSP header.
+## Remaining limitations
+
+- **Live AI provider not exercised**: no API key is configured here. AI paths are tested with a scripted provider;
+  set `AI_PROVIDER`/`AI_API_KEY` to use a real one. Everything works with AI disabled.
+- Notifications are in-app only (no e-mail/SMS delivery).
+- Room closures are weekly; a one-off closure on a single date is handled with a per-date room change (substitutions).
+- Combined classes and electives require batches whose shift periods coincide (preflight explains when they don't).
+- Solver scale: 40 batches / 764 sessions solve to a verified timetable in 60 s on 4 cores; larger institutions need a
+  longer time limit or more worker CPU.
+- No CSV import; bulk entry is via the setup assistant's JSON proposal (works without AI).
+- Browser end-to-end checks were run here but are not part of CI.
+- English-only UI.
 
 ## Next task
-Merge PR #1 after review, then deploy (see README → Deploy) and set the AI provider key if AI features are wanted.
+
+Review and merge PR #1, deploy with `docker compose` behind TLS (README → Deploy), and optionally configure an AI key.

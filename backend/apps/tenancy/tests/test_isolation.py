@@ -72,3 +72,10 @@ def test_members_read_but_cannot_write(demo, role):
     assert c.post("/api/v1/rooms/", {"name": "X", "code": "Y", "capacity": 5}, format="json").status_code == 403
     assert c.get("/api/v1/users/").status_code == 403
     assert c.post("/api/v1/generation-jobs/", {"term": str(demo["term"].id)}, format="json").status_code == 403
+
+
+def test_faculty_phone_numbers_are_admin_only(demo, admin_client):
+    student = User.objects.create_user("st@demo.edu", "x-Pass-123", role="STUDENT", institution=demo["institution"])
+    assert "phone" in admin_client.get("/api/v1/faculty/").data["results"][0]
+    row = client_for(student).get("/api/v1/faculty/").data["results"][0]
+    assert "phone" not in row and "full_name" in row

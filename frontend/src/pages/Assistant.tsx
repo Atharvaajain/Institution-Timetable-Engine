@@ -3,6 +3,7 @@ import { CheckCircle2, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Row } from "../components/ResourcePage";
 import { Alert, Badge, Button, Card, errorText, Modal, PageHeader, Spinner } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api, type Page } from "../lib/api";
 import { useTerm } from "../lib/term";
 
@@ -42,6 +43,7 @@ function Proposal({ draft }: { draft: Row }) {
 export default function Assistant() {
   const { term } = useTerm();
   const qc = useQueryClient();
+  const toast = useToast();
   const status = useQuery({ queryKey: ["ai-status"], queryFn: () => api<Row>("/ai/status/") });
   const drafts = useQuery({ queryKey: ["/ai/setup-drafts/"], queryFn: () => api<Page<Row>>("/ai/setup-drafts/?page_size=20").then((p) => p.results) });
   const [prompt, setPrompt] = useState("");
@@ -54,7 +56,7 @@ export default function Assistant() {
   const create = useMutation({ mutationFn: (body: Row) => api<Row>("/ai/setup-drafts/", { method: "POST", json: { term: term?.id, ...body } }), onSuccess: refresh });
   const revalidate = useMutation({ mutationFn: (proposal: unknown) => api<Row>(`/ai/setup-drafts/${draft!.id}/`, { method: "PATCH", json: { proposal, term: term?.id } }), onSuccess: refresh });
   const confirm = useMutation({ mutationFn: () => api<Row>(`/ai/setup-drafts/${draft!.id}/confirm/`, { method: "POST", json: { confirm: true } }),
-    onSuccess: (d) => { setConfirming(false); refresh(d); qc.invalidateQueries(); } });
+    onSuccess: (d) => { setConfirming(false); refresh(d); qc.invalidateQueries(); toast("Records saved."); } });
   const discard = useMutation({ mutationFn: () => api<Row>(`/ai/setup-drafts/${draft!.id}/discard/`, { method: "POST" }), onSuccess: refresh });
   const parsed = (text = json) => { try { setJsonError(""); return JSON.parse(text); } catch (e) { setJsonError(`Not valid JSON: ${String(e)}`); return null; } };
   const configured = status.data?.configured;
@@ -65,7 +67,7 @@ export default function Assistant() {
         <Alert tone="warning">No AI provider is configured on this server. You can still paste or edit a JSON proposal below and validate it the same way, or use the setup screens.</Alert>
       )}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card title="1 · Describe" action={<Badge>{term?.name ?? "No term selected"}</Badge>}>
             <textarea className="h-36 w-full rounded-lg border border-border bg-surface p-3 text-sm" placeholder={EXAMPLE} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
             <div className="mt-3 flex flex-wrap gap-2">

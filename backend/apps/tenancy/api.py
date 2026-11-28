@@ -1,6 +1,11 @@
 """Tenant isolation primitives. The institution always comes from the authenticated user, never the request."""
 
-from rest_framework import permissions, serializers, viewsets
+from collections import Counter
+
+from django.db import DatabaseError, transaction
+from django.db.models import ProtectedError, RestrictedError
+from rest_framework import permissions, serializers, status, viewsets
+from rest_framework.exceptions import APIException
 from rest_framework.relations import ManyRelatedField, PrimaryKeyRelatedField
 
 ADMIN, FACULTY, STUDENT, SUPERUSER = "ADMIN", "FACULTY", "STUDENT", "SUPERUSER"
@@ -49,6 +54,30 @@ class TenantSerializer(serializers.ModelSerializer):
         return self.context["request"].user.institution_id
 
 
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "This record is in use."
+    default_code = "conflict"
+
+
+def safe_delete(instance) -> None:
+    """Delete, turning 'still referenced' and 'published timetable' refusals into a clear 409 instead of a 500."""
+    label = instance._meta.verbose_name
+    try:
+        with transaction.atomic():
+            instance.delete()
+    except (ProtectedError, RestrictedError) as exc:
+        objs = getattr(exc, "protected_objects", None) or getattr(exc, "restricted_objects", ())
+        counts = Counter(str(o._meta.verbose_name_plural) for o in objs)
+        used_by = ", ".join(f"{n} {name}" for name, n in counts.most_common())
+        hint = " Mark it inactive instead." if any(f.name == "is_active" for f in instance._meta.fields) else ""
+        raise Conflict(f"This {label} cannot be deleted because it is still used by {used_by}.{hint}") from exc
+    except DatabaseError as exc:
+        if "immutable" in str(exc):
+            raise Conflict(f"This {label} is part of a published timetable, which is a permanent record.") from exc
+        raise
+
+
 class TenantViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrReadOnly]
 
@@ -57,3 +86,6 @@ class TenantViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(institution_id=self.request.user.institution_id)
+
+    def perform_destroy(self, instance):
+        safe_delete(instance)

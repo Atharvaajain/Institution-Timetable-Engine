@@ -203,7 +203,7 @@ export default function TimetableView() {
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
         <TimetableGrid rows={view.rows} entries={view.list} rowOf={view.rowOf} meta={metaFor(mode)} editable={editable && mode !== "day"}
           targets={mode === "day" ? [] : targets} selectedId={selected?.id} flags={flags} onSelect={setSelected} onDragStart={onDragStart} onDrop={onDrop} />
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {selected && (
             <Card title={selected.course_code} action={<button className="text-muted" onClick={() => setSelected(null)}>✕</button>}>
               <dl className="space-y-1.5 text-sm">

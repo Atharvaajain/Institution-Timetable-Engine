@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Row } from "../components/ResourcePage";
 import { Alert, Badge, Button, Card, Empty, errorText, PageHeader, Select, Spinner } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api, type Page } from "../lib/api";
 import { useList, useTerm } from "../lib/term";
 
@@ -80,6 +81,7 @@ function JobDetail({ job }: { job: Row }) {
 export default function Generate() {
   const { term } = useTerm();
   const qc = useQueryClient();
+  const toast = useToast();
   const [form, setForm] = useState({ weights: "balanced", time_limit_s: 60, base_version: "" });
   const [selected, setSelected] = useState<string | null>(null);
   const versions = useList<Row>("/versions/", { timetable__term: term?.id }, !!term);
@@ -92,7 +94,7 @@ export default function Generate() {
   const preflight = useMutation({ mutationFn: () => api<Preflight>("/preflight/", { method: "POST", json: { term: term!.id, weights: form.weights } }) });
   const start = useMutation({
     mutationFn: () => api<Row>("/generation-jobs/", { method: "POST", json: { term: term!.id, weights: form.weights, time_limit_s: form.time_limit_s, base_version: form.base_version || null } }),
-    onSuccess: (j) => { setSelected(j.id); qc.invalidateQueries({ queryKey: ["/generation-jobs/"] }); qc.invalidateQueries({ queryKey: ["/versions/"] }); },
+    onSuccess: (j) => { setSelected(j.id); toast("Generation started."); qc.invalidateQueries({ queryKey: ["/generation-jobs/"] }); qc.invalidateQueries({ queryKey: ["/versions/"] }); },
   });
   if (!term) return <Empty title="No academic term">Create a term and its data first.</Empty>;
   const current = jobs.data?.find((j) => j.id === selected) ?? jobs.data?.[0];
@@ -100,7 +102,7 @@ export default function Generate() {
     <div>
       <PageHeader title="Generate timetable" description={`CP-SAT optimisation for ${term.name}. Locked classes of the base version are kept.`} />
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-1">
+        <div className="min-w-0 space-y-6 lg:col-span-1">
           <Card title="Settings">
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
               <Select label="Optimise for" value={form.weights} onChange={(e) => setForm({ ...form, weights: e.target.value })}>
@@ -131,7 +133,7 @@ export default function Generate() {
             </Card>
           )}
         </div>
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           {current ? <JobDetail job={current} /> : <Empty title="No runs yet">Check your data, then generate.</Empty>}
           <Card title="Recent runs">
             {jobs.isLoading ? <Spinner /> : (

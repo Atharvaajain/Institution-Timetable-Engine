@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 
 from .candidates import available_blocks, room_candidates, room_fits, slot_blocks, union_minutes
 from .domain import Problem, Session
-from .timegrid import label, periods_for_day, shift_errors
+from .timegrid import label, overlaps, periods_for_day, shift_errors
 from .validator import validate
 
 ERROR, WARNING = "ERROR", "WARNING"
@@ -105,7 +105,15 @@ def preflight(problem: Problem) -> PreflightReport:
         if days * r.max_per_day < r.sessions_per_week:
             err("NOT_ENOUGH_DAYS", f"{r.name} needs {r.sessions_per_week} sessions but can be placed on only {days} "
                 f"day(s) at {r.max_per_day} per day.", "Increase the per-day limit or faculty availability.", refs)
-        if not room_candidates(problem, r):
+        rooms_for = room_candidates(problem, r)
+        if len(rooms_for) == 1 and rooms_for[0].unavailable:
+            only = rooms_for[0]
+            open_days = len({b.day for b in blocks_ok if not any(
+                iv.day == b.day and overlaps(b.start, b.end, iv.start, iv.end) for iv in only.unavailable)})
+            if open_days * r.max_per_day < r.sessions_per_week:
+                err("ROOM_UNAVAILABLE_FIXED", f"{r.name} must use room {only.name}, which is unavailable at too many "
+                    "of the possible times.", "Free up the room, or allow another room for this class.", refs + [only.id])
+        if not rooms_for:
             reason = []
             if r.fixed_room_id:
                 room = problem.rooms.get(r.fixed_room_id)

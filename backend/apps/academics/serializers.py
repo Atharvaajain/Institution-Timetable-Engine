@@ -32,6 +32,19 @@ class RoomSerializer(TenantSerializer):
         fields = ["id", "name", "code", "building", "floor", "room_type", "capacity", "features", "department", "is_active"]
 
 
+class RoomUnavailabilitySerializer(TenantSerializer):
+    class Meta:
+        model = m.RoomUnavailability
+        fields = ["id", "room", "weekday", "start_min", "end_min", "note"]
+
+    def validate(self, attrs):
+        start = attrs.get("start_min", getattr(self.instance, "start_min", None))
+        end = attrs.get("end_min", getattr(self.instance, "end_min", None))
+        if start is not None and end is not None and start >= end:
+            raise serializers.ValidationError({"end_min": "End must be after start."})
+        return attrs
+
+
 class CourseSerializer(TenantSerializer):
     class Meta:
         model = m.Course
@@ -48,6 +61,13 @@ class FacultySerializer(TenantSerializer):
 
     def get_has_account(self, obj):
         return obj.user_id is not None
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        request = self.context.get("request")
+        if request is not None and getattr(request.user, "role", None) != "ADMIN":
+            data.pop("phone", None)  # personal contact numbers are visible to administrators only
+        return data
 
 
 class FacultyAvailabilitySerializer(TenantSerializer):

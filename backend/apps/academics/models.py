@@ -73,6 +73,22 @@ class Room(TenantModel):
         return self.code
 
 
+class RoomUnavailability(TenantModel):
+    """Weekly times a room cannot be used (maintenance, reserved hours). Clock minutes, independent of shifts."""
+
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="unavailability")
+    weekday = models.PositiveSmallIntegerField(validators=WEEKDAY)
+    start_min = models.PositiveSmallIntegerField(validators=MINUTE)
+    end_min = models.PositiveSmallIntegerField(validators=MINUTE)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["weekday", "start_min"]
+        verbose_name_plural = "room unavailability"
+        constraints = [models.CheckConstraint(name="room_unavailability_interval",
+                                              condition=models.Q(start_min__lt=models.F("end_min")))]
+
+
 class Course(TenantModel):
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.SET_NULL, related_name="courses")
     code = models.CharField(max_length=20)

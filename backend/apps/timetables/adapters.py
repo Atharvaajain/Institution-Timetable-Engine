@@ -27,7 +27,8 @@ def build_problem(term: Term, *, locks=(), weights: Weights | None = None, assig
                   faculty_ids=()) -> Problem:
     """Active term data plus any extra records referenced by an existing version (for validation)."""
     inst = term.institution_id
-    rooms = Room.objects.filter(Q(is_active=True) | Q(id__in=list(room_ids)), institution_id=inst)
+    rooms = (Room.objects.filter(Q(is_active=True) | Q(id__in=list(room_ids)), institution_id=inst)
+             .prefetch_related("unavailability"))
     faculty = (Faculty.objects.filter(Q(is_active=True) | Q(id__in=list(faculty_ids)), institution_id=inst)
                .prefetch_related("availability"))
     batches = Batch.objects.filter(term=term).select_related("parent")
@@ -44,7 +45,8 @@ def build_problem(term: Term, *, locks=(), weights: Weights | None = None, assig
 
     return Problem.build(
         shifts=[s.to_core() for s in term.shifts.all()],
-        rooms=[CoreRoom(str(r.id), r.code, r.capacity, r.room_type, frozenset(r.features)) for r in rooms],
+        rooms=[CoreRoom(str(r.id), r.code, r.capacity, r.room_type, frozenset(r.features),
+                        tuple(Interval(u.weekday, u.start_min, u.end_min) for u in r.unavailability.all())) for r in rooms],
         faculty=[core_faculty(f) for f in faculty],
         groups=[Group(str(b.id), b.name, b.strength, str(b.effective_shift_id), str(b.parent_id) if b.parent_id else None,
                       str(b.home_room_id) if b.home_room_id else None) for b in batches],

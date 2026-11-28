@@ -148,6 +148,11 @@ def validate(problem: Problem, sessions: list[Session], *, completeness: bool = 
             if room.room_type != r.room_type:
                 add(Violation("ROOM_TYPE", HARD,
                               f"{name(s)} needs a {r.room_type} room but {room.name} is {room.room_type}.", (s.id,)))
+            for iv in room.unavailable:
+                if iv.day == s.day and overlaps(s.start, s.end, iv.start, iv.end):
+                    add(Violation("ROOM_UNAVAILABLE", HARD,
+                                  f"Room {room.name} is unavailable {label(iv.day, iv.start, iv.end)} but hosts {name(s)}.",
+                                  (s.id,)))
             missing = r.required_features - room.features
             if missing:
                 add(Violation("ROOM_FEATURES", HARD,

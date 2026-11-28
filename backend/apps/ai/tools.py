@@ -12,7 +12,15 @@ import datetime as dt
 from django.db import connections
 from django.db.models import Q
 
-from apps.academics.models import AvailabilityKind, Batch, Course, Faculty, FacultyAvailability, Room
+from apps.academics.models import (
+    AvailabilityKind,
+    Batch,
+    Course,
+    Faculty,
+    FacultyAvailability,
+    Room,
+    RoomUnavailability,
+)
 from apps.substitutions.effective import effective_schedule
 from apps.substitutions.models import LeaveRequest, SessionOverride
 from timetable_core.timegrid import DAY_NAMES, fmt, overlaps, parse_hhmm
@@ -99,6 +107,8 @@ def free_rooms(ctx, date=None, start_time=None, end_time=None, min_capacity=0, r
         raise ToolError("The end time must be after the start time.")
     busy = {s["room"] for s in effective_schedule(ctx["institution_id"], d, d, include_cancelled=False, using=RO)
             if overlaps(s["start_min"], s["end_min"], a, b)}
+    busy |= {str(r) for r in RoomUnavailability.objects.using(RO).filter(
+        weekday=d.isoweekday(), start_min__lt=b, end_min__gt=a).values_list("room_id", flat=True)}
     rooms = Room.objects.using(RO).filter(is_active=True, capacity__gte=int(min_capacity or 0))
     if room_type:
         rooms = rooms.filter(room_type__iexact=room_type)

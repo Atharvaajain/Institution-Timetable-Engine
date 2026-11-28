@@ -26,6 +26,7 @@ class Room:
     capacity: int
     room_type: str = "LECTURE"
     features: frozenset[str] = frozenset()
+    unavailable: tuple[Interval, ...] = ()  # e.g. maintenance or reserved hours (clock minutes)
 
 
 @dataclass(frozen=True)

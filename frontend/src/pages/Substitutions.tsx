@@ -5,6 +5,7 @@ import type { Row } from "../components/ResourcePage";
 import { SessionLine, StatusBadge } from "../components/SessionDetails";
 import TimetableGrid, { type Entry } from "../components/TimetableGrid";
 import { Alert, Badge, Button, Card, Empty, errorText, Input, Modal, PageHeader, Select, Spinner } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api, type Page } from "../lib/api";
 import { useList } from "../lib/term";
 import { fmtMin } from "../lib/theme";
@@ -28,13 +29,14 @@ export function ResolveDialog({ s, leave, onClose }: { s: Session; leave?: strin
   const [target, setTarget] = useState(s.date);
   const [reason, setReason] = useState(leave ? "Faculty absent" : "");
   const invalidate = useInvalidate();
+  const toast = useToast();
   const q = (tool: string, extra = "") => api<Row>(`/substitutions/${tool}/?entry=${s.entry}&date=${s.date}${extra}`);
   const sugg = useQuery({ queryKey: ["suggest", s.key], enabled: tab === "substitute", queryFn: () => q("suggest") });
   const rooms = useQuery({ queryKey: ["free-rooms", s.key], enabled: tab === "room", queryFn: () => q("free-rooms") as unknown as Promise<Row[]> });
   const slots = useQuery({ queryKey: ["free-slots", s.key, target], enabled: tab === "move" && !!target, queryFn: () => q("free-slots", `&target_date=${target}`) as unknown as Promise<Row[]>, retry: false });
   const create = useMutation({
     mutationFn: (body: Row) => api("/overrides/", { method: "POST", json: { entry: s.entry, date: s.date, reason, leave, ...body } }),
-    onSuccess: () => { invalidate(); onClose(); },
+    onSuccess: (_d, body) => { invalidate(); toast(`${s.course_code} on ${s.date}: ${{ SUBSTITUTE: "substitute assigned", ROOM_CHANGE: "room changed", MOVE: "rescheduled", CANCEL: "cancelled" }[body.kind as string]}. Students and faculty were notified.`); onClose(); },
   });
   return (
     <Modal title={`${s.course_code} · ${s.date} ${fmtMin(s.start_min)}–${fmtMin(s.end_min)}`} onClose={onClose} wide>
@@ -95,11 +97,12 @@ function AbsenceForm() {
   const faculty = useList<Row>("/faculty/", { is_active: "true" });
   const [f, setF] = useState({ faculty: "", start_date: today(), end_date: today(), from: "", to: "", reason: "" });
   const invalidate = useInvalidate();
+  const toast = useToast();
   const toMin = (t: string) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
   const m = useMutation({
     mutationFn: () => api("/leave-requests/", { method: "POST", json: { faculty: f.faculty, start_date: f.start_date, end_date: f.end_date,
       start_min: toMin(f.from), end_min: toMin(f.to), reason: f.reason } }),
-    onSuccess: () => { invalidate(); setF({ ...f, faculty: "", reason: "" }); },
+    onSuccess: () => { invalidate(); toast("Absence recorded. Select it to see the affected classes."); setF({ ...f, faculty: "", reason: "" }); },
   });
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
@@ -125,13 +128,16 @@ export default function Substitutions() {
   const [leave, setLeave] = useState<Row | null>(null);
   const [resolving, setResolving] = useState<Session | null>(null);
   const invalidate = useInvalidate();
+  const toast = useToast();
   const leaves = useQuery({ queryKey: ["/leave-requests/"], queryFn: () => api<Page<Row>>("/leave-requests/?page_size=50").then((p) => p.results) });
   const affected = useQuery({ queryKey: ["affected", leave?.id], enabled: !!leave, queryFn: () => api<Session[]>(`/leave-requests/${leave!.id}/affected/`) });
   const overrides = useQuery({ queryKey: ["/overrides/", date], queryFn: () => api<Page<Row>>(`/overrides/?status=ACTIVE&date__gte=${date}&page_size=100`).then((p) => p.results) });
   const day = useQuery({ queryKey: ["effective", date], queryFn: () => api<{ sessions: Session[]; holidays: Row[] }>(`/effective-schedule/?from=${date}&to=${date}`) });
   const rooms = useList<Row>("/rooms/");
-  const review = useMutation({ mutationFn: ({ id, ok }: { id: string; ok: boolean }) => api(`/leave-requests/${id}/${ok ? "approve" : "reject"}/`, { method: "POST" }), onSuccess: invalidate });
-  const revoke = useMutation({ mutationFn: (id: string) => api(`/overrides/${id}/revoke/`, { method: "POST" }), onSuccess: invalidate });
+  const review = useMutation({ mutationFn: ({ id, ok }: { id: string; ok: boolean }) => api(`/leave-requests/${id}/${ok ? "approve" : "reject"}/`, { method: "POST" }),
+    onSuccess: (_d, { ok }) => { invalidate(); toast(ok ? "Leave approved." : "Leave rejected."); } });
+  const revoke = useMutation({ mutationFn: (id: string) => api(`/overrides/${id}/revoke/`, { method: "POST" }),
+    onSuccess: () => { invalidate(); toast("Change revoked; the class is back to the regular timetable."); }, onError: (e) => toast(errorText(e), "error") });
   const pending = (leaves.data ?? []).filter((l) => l.status === "PENDING");
   const approved = (leaves.data ?? []).filter((l) => l.status === "APPROVED" && l.end_date >= today());
   const daySessions = day.data?.sessions ?? [];
@@ -141,7 +147,7 @@ export default function Substitutions() {
     <div className="space-y-6">
       <PageHeader title="Substitutions" description="Handle absences day by day. Every change is validated and is specific to one date." />
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card title="Record an emergency absence"><AbsenceForm /></Card>
           <Card title={`Leave requests (${pending.length} pending)`}>
             {leaves.isLoading ? <Spinner /> : (
@@ -170,7 +176,7 @@ export default function Substitutions() {
             <ErrorBox error={review.error} />
           </Card>
         </div>
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           {leave && (
             <Card title={`Classes affected by ${leave.faculty_name}'s absence`}>
               {affected.isLoading ? <Spinner /> : !(affected.data ?? []).length ? <Empty title="No classes are affected" /> : (
@@ -193,7 +199,11 @@ export default function Substitutions() {
                 <p className="mb-2 text-xs text-muted">Click any class to substitute, change room, reschedule or cancel it for this date.</p>
                 <TimetableGrid rows={roomRows} entries={daySessions} rowOf={(e) => e.room ?? "none"}
                   meta={(e) => `${e.batches.map((b) => b.name).join(", ")} · ${e.faculty.map((f) => f.name).join(", ")}`}
-                  onSelect={(e) => { const s = e as Session; if (!s.override && !s.id.endsWith(":moved")) setResolving(s); }} />
+                  onSelect={(e) => {
+                    const s = e as Session;
+                    if (s.override || s.id.endsWith(":moved")) toast(`${s.course_code} already has a change on ${s.date}. Revoke it under "Active changes" to change it again.`, "error");
+                    else setResolving(s);
+                  }} />
               </>
             )}
           </Card>

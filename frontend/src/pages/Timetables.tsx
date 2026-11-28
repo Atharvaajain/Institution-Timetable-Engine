@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Row } from "../components/ResourcePage";
 import { Alert, Badge, Button, Card, Empty, errorText, Input, Modal, PageHeader, Spinner } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useList, useTerm } from "../lib/term";
@@ -14,12 +15,13 @@ export const statusTone = (s: string) => (s === "PUBLISHED" ? "success" : s === 
 function PublishDialog({ version, onClose }: { version: Row; onClose: () => void }) {
   const { term } = useTerm();
   const qc = useQueryClient();
+  const toast = useToast();
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(term && today < term.start_date ? term.start_date : today);
   const [note, setNote] = useState("");
   const m = useMutation({
     mutationFn: () => api(`/versions/${version.id}/publish/`, { method: "POST", json: { effective_from: date, note } }),
-    onSuccess: () => { qc.invalidateQueries(); onClose(); },
+    onSuccess: () => { qc.invalidateQueries(); toast(`Version ${version.number} is live from ${date}.`); onClose(); },
   });
   const report = (m.error as { data?: Row })?.data;
   return (
@@ -76,6 +78,7 @@ export default function Timetables() {
   const isAdmin = user?.role === "ADMIN";
   const qc = useQueryClient();
   const nav = useNavigate();
+  const toast = useToast();
   const versions = useList<Row>("/versions/", { timetable__term: term?.id }, !!term);
   const active = useQuery({ queryKey: ["/publications/", "active"], queryFn: () => api<Row[]>("/publications/active/") });
   const pubs = useList<Row>("/publications/", {});
@@ -83,8 +86,10 @@ export default function Timetables() {
   const act = useMutation({
     mutationFn: ({ v, action }: { v: Row; action: "clone" | "archive" | "delete" | "validate" }) =>
       action === "delete" ? api(`/versions/${v.id}/`, { method: "DELETE" }) : api<Row>(`/versions/${v.id}/${action}/`, { method: "POST" }),
-    onSuccess: (data, { action }) => {
+    onSuccess: (data, { v, action }) => {
       qc.invalidateQueries({ queryKey: ["/versions/"] });
+      toast({ clone: `Draft created from v${v.number}.`, archive: `v${v.number} archived.`, delete: `Draft v${v.number} deleted.`,
+        validate: `v${v.number} validated.` }[action]);
       if (action === "clone" && data) nav(`/timetables/${(data as Row).id}`);
     },
   });

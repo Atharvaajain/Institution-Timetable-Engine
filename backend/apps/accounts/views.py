@@ -7,6 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -44,7 +45,19 @@ class PublicAuthView(APIView):
         return 'Bearer realm="api"'  # makes AuthenticationFailed a 401, not a 403
 
 
+class AccountLoginThrottle(SimpleRateThrottle):
+    """Per-account limit on sign-in attempts (brute force), independent of shared campus IP addresses."""
+
+    scope = "login"
+
+    def get_cache_key(self, request, view):
+        email = str(request.data.get("email", "")).strip().lower() if hasattr(request, "data") else ""
+        return self.cache_format % {"scope": self.scope, "ident": email} if email else None
+
+
 class LoginView(PublicAuthView):
+    throttle_classes = [ScopedRateThrottle, AccountLoginThrottle]
+
     def post(self, request):
         s = LoginSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -58,6 +71,8 @@ class LoginView(PublicAuthView):
 
 
 class RefreshView(PublicAuthView):
+    throttle_scope = "refresh"
+
     def post(self, request):
         raw = request.COOKIES.get(COOKIE["name"])
         if not raw:

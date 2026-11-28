@@ -19,7 +19,9 @@ def spa(_request):
     index = settings.FRONTEND_DIST / "index.html"
     if not index.exists():
         raise Http404("Frontend is not built.")
-    return HttpResponse(index.read_bytes(), content_type="text/html")
+    resp = HttpResponse(index.read_bytes(), content_type="text/html")
+    resp["Content-Security-Policy"] = settings.CONTENT_SECURITY_POLICY
+    return resp
 
 
 urlpatterns = [

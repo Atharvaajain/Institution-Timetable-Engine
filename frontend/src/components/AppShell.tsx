@@ -20,6 +20,7 @@ export const NAV: NavItem[] = [
   { to: "/my/electives", label: "Electives", icon: Shapes, roles: ["STUDENT"], group: "" },
   { to: "/directory", label: "Directory", icon: Contact, roles: ["FACULTY", "STUDENT"], group: "" },
   { to: "/notifications", label: "Notifications", icon: Bell, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
+  { to: "/profile", label: "Profile", icon: UserCog, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
   { to: "/reports", label: "Reports", icon: PieChart, roles: A, group: "Scheduling" },
   { to: "/ask", label: "Ask", icon: MessageSquareText, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
   { to: "/assistant", label: "AI setup assistant", icon: Sparkles, roles: A, group: "Setup" },
@@ -88,14 +89,14 @@ export default function AppShell() {
       </aside>
       {open && <div className="fixed inset-0 z-20 bg-black/40 md:hidden" onClick={() => setOpen(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-16 items-center gap-3 border-b border-border bg-surface/80 px-4 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-10 flex h-16 items-center gap-1 border-b border-border bg-surface/80 px-3 backdrop-blur sm:gap-3 md:px-8">
           <button className="rounded-lg p-2 hover:bg-surface-2 md:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
             ☰
           </button>
           <div className="flex-1" />
           {terms.length > 0 && (
             <select aria-label="Academic term" value={term?.id ?? ""} onChange={(e) => setTermId(e.target.value)}
-              className="max-w-64 rounded-lg border border-border bg-surface px-2 py-1.5 text-sm">
+              className="w-28 min-w-0 rounded-lg border border-border bg-surface px-2 py-1.5 text-sm sm:w-auto sm:max-w-64">
               {terms.map((t) => <option key={t.id} value={t.id}>{t.is_current ? "● " : ""}{t.name}</option>)}
             </select>
           )}
@@ -103,10 +104,10 @@ export default function AppShell() {
           <button onClick={toggle} className="rounded-lg p-2 text-muted hover:bg-surface-2" aria-label="Toggle theme">
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          <div className="hidden text-right sm:block">
+          <NavLink to="/profile" className="hidden rounded-lg px-2 py-1 text-right hover:bg-surface-2 sm:block" title="Profile and password">
             <div className="text-sm font-medium">{user?.full_name || user?.email}</div>
             <div className="text-xs text-muted">{user?.role}</div>
-          </div>
+          </NavLink>
           <button onClick={logout} className="rounded-lg p-2 text-muted hover:bg-surface-2" aria-label="Sign out">
             <LogOut size={18} />
           </button>

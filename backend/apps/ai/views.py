@@ -45,8 +45,7 @@ class SetupDraftViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewse
         return get_object_or_404(Term, pk=value, institution_id=self.request.user.institution_id) if value else None
 
     def get_throttles(self):
-        from rest_framework.throttling import ScopedRateThrottle
-        return [ScopedRateThrottle()] if self.action == "create" else []
+        return super().get_throttles() if self.action == "create" else []
 
     def create(self, request):
         term = self._term(request.data.get("term"))
@@ -126,10 +125,6 @@ class ToolView(APIView):
 class ChatView(APIView):
     permission_classes = [IsMember]
     throttle_scope = "ai"
-
-    def get_throttles(self):
-        from rest_framework.throttling import ScopedRateThrottle
-        return [ScopedRateThrottle()]
 
     def post(self, request):
         question = str(request.data.get("question", "")).strip()[:1000]

@@ -32,6 +32,12 @@ class RoomViewSet(TenantViewSet):
     ordering_fields = ["code", "capacity", "name"]
 
 
+class RoomUnavailabilityViewSet(TenantViewSet):
+    queryset = m.RoomUnavailability.objects.all()
+    serializer_class = s.RoomUnavailabilitySerializer
+    filterset_fields = ["room", "weekday"]
+
+
 class CourseViewSet(TenantViewSet):
     queryset = m.Course.objects.all()
     serializer_class = s.CourseSerializer

@@ -104,3 +104,12 @@ def test_only_admins_manage_invitations_and_role_change_revokes(demo, admin_clie
 def test_superuser_has_no_tenant_api_access(db, path):
     root = User.objects.create_superuser("root@platform.io", "Sup3r-secret!")
     assert client_for(root).get(path).status_code == 403
+
+
+def test_login_is_rate_limited_per_account(demo):
+    c = APIClient()
+    codes = [c.post("/api/v1/auth/login/", {"email": "admin@demo.edu", "password": "wrong-pass"}, format="json").status_code
+             for _ in range(12)]
+    assert codes[:10] == [401] * 10 and codes[-1] == 429
+    # Another account from the same address is not locked out by someone else's failures.
+    assert c.post("/api/v1/auth/login/", {"email": "other@demo.edu", "password": "x"}, format="json").status_code == 401

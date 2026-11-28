@@ -127,7 +127,7 @@ export default function TimetableGrid({ rows, entries, rowOf, meta, editable = f
 
   return (
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={start} onDragEnd={end}>
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-border bg-surface">
         <div className="min-w-[880px]">
           <div className="flex border-b border-border bg-surface-2 text-[11px] text-muted">
             <div className="w-28 shrink-0 px-3 py-2 font-medium">&nbsp;</div>

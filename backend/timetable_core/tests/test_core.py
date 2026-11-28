@@ -202,3 +202,30 @@ def test_weight_presets_solve(weights):
     p = synth.institution(2, seed=1)
     p.weights = Weights.preset(weights)
     assert solve(p, SolveOptions(time_limit_s=10)).ok
+
+
+# ---- room unavailability ---------------------------------------------------------------------------
+def test_validator_flags_closed_room():
+    p = base_problem(rooms=[Room("r1", "R1", 60, unavailable=(Interval(1, 0, 720),)), Room("r2", "R2", 60),
+                            Room("lab", "Lab", 30, "LAB", frozenset({"pc"}))])
+    rep = validate(p, [S("a", "math", 1, 540, 590, "r1", ["f1"], ["g1"])], completeness=False)
+    assert [v.code for v in rep.hard] == ["ROOM_UNAVAILABLE"]
+
+
+def test_solver_never_uses_a_room_while_it_is_closed():
+    closed = tuple(Interval(d, 0, 1440) for d in (1, 2))  # fixed room closed Mon-Tue
+    p = base_problem(rooms=[Room("r1", "R1", 60, unavailable=closed), Room("r2", "R2", 60),
+                            Room("lab", "Lab", 30, "LAB", frozenset({"pc"}))])
+    p.requirements["math"] = Requirement("math", "Maths", "m", "LECTURE", ("g1",), ("f1",), 3, fixed_room_id="r1")
+    res = solve(p, SolveOptions(time_limit_s=10))
+    assert res.ok
+    math = [s for s in res.sessions if s.requirement_id == "math"]
+    assert len(math) == 3 and all(s.room_id == "r1" and s.day not in (1, 2) for s in math)
+
+
+def test_preflight_explains_a_fixed_room_that_is_almost_never_open():
+    closed = tuple(Interval(d, 0, 1440) for d in (1, 2, 3, 4))
+    p = base_problem(rooms=[Room("r1", "R1", 60, unavailable=closed), Room("r2", "R2", 60),
+                            Room("lab", "Lab", 30, "LAB", frozenset({"pc"}))])
+    p.requirements["math"] = Requirement("math", "Maths", "m", "LECTURE", ("g1",), ("f1",), 3, fixed_room_id="r1")
+    assert "ROOM_UNAVAILABLE_FIXED" in {i.code for i in preflight(p).issues}

@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { api, type Page } from "../lib/api";
 import { useList, useTerm } from "../lib/term";
 import { DAY_NAMES, fmtMin } from "../lib/theme";
+import { useToast } from "./Toast";
 import { Alert, Button, Empty, errorText, fieldErrors, Input, Modal, PageHeader, Select, Spinner } from "./ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -169,10 +170,16 @@ export function ResourceForm({ config, initial, onSaved, onCancel }: { config: R
   const { maps } = useLookups(config.fields.flatMap((f) => (f.ref ? [f.ref] : [])), term?.id);
   const [values, setValues] = useState<Row>(initial);
   const qc = useQueryClient();
+  const toast = useToast();
   const save = useMutation({
     mutationFn: () => {
       const body: Row = {};
-      for (const f of config.fields) if (!f.show || f.show(values)) body[f.name] = values[f.name] === "" ? null : values[f.name];
+      for (const f of config.fields) {
+        if (f.show && !f.show(values)) continue;
+        const isText = !f.type || f.type === "text" || f.type === "email";
+        // Empty text stays "" (text columns are NOT NULL); empty choices, numbers and dates are sent as null.
+        body[f.name] = values[f.name] === "" && !isText ? null : values[f.name];
+      }
       if (config.termScoped && term) body.term = values.term ?? term.id;
       return initial.id
         ? api<Row>(`${config.path}${initial.id}/`, { method: "PATCH", json: body })
@@ -180,6 +187,7 @@ export function ResourceForm({ config, initial, onSaved, onCancel }: { config: R
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: [config.path] });
+      toast(initial.id ? "Changes saved." : `${config.title.replace(/s$/, "")} created.`);
       onSaved(r);
     },
   });
@@ -215,9 +223,11 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
   const [created, setCreated] = useState<ReactNode>(null);
   const [q, setQ] = useState("");
   const qc = useQueryClient();
+  const toast = useToast();
   const del = useMutation({
     mutationFn: (id: string) => api(`${config.path}${id}/`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: [config.path] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: [config.path] }); toast("Deleted."); },
+    onError: (e) => toast(errorText(e), "error"),
   });
   const rows = (list.data ?? []).filter((r) => !q || JSON.stringify(r).toLowerCase().includes(q.toLowerCase()));
   return (

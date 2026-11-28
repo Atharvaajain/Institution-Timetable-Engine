@@ -9,6 +9,7 @@ import Login from "./pages/Login";
 import Ask from "./pages/Ask";
 import Assistant from "./pages/Assistant";
 import Notifications from "./pages/Notifications";
+import Profile from "./pages/Profile";
 import Reports from "./pages/Reports";
 import { Directory, Electives, MyAvailability, MyLeave, MySchedule, PortalHome } from "./pages/Portal";
 import Substitutions from "./pages/Substitutions";
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/substitutions" element={<AdminOnly><Substitutions /></AdminOnly>} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/ask" element={<Ask />} />
+        <Route path="/profile" element={<Profile />} />
         <Route path="/assistant" element={<AdminOnly><Assistant /></AdminOnly>} />
         <Route path="/reports" element={<AdminOnly><Reports /></AdminOnly>} />
         <Route path="/my/timetable" element={<MySchedule />} />

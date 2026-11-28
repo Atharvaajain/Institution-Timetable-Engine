@@ -3,6 +3,7 @@ import { Clock, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import ResourcePage, { type ResourceConfig, type Row } from "../components/ResourcePage";
 import { Alert, Badge, Button, errorText, Modal, Select, Spinner } from "../components/ui";
+import { useToast } from "../components/Toast";
 import { api } from "../lib/api";
 import { useList } from "../lib/term";
 import { DAY_NAMES, fmtMin } from "../lib/theme";
@@ -47,6 +48,7 @@ export const rooms: ResourceConfig = {
     { name: "features", label: "Features", type: "tags", placeholder: "projector, computers" },
     { name: "department", label: "Owning department", type: "ref", ref: "/departments/" }, { name: "is_active", label: "Active", type: "checkbox" }],
   defaults: { room_type: "LECTURE", is_active: true, features: [] },
+  rowActions: (r) => <RoomClosuresButton row={r} />,
   columns: [{ label: "Code", render: (r) => <span className="font-medium">{r.code}</span> }, { label: "Name", render: (r) => r.name },
     { label: "Type", render: (r) => <Badge>{r.room_type}</Badge> }, { label: "Capacity", render: (r) => r.capacity },
     { label: "Features", render: (r) => r.features.join(", ") || "—" }, { label: "Status", render: (r) => yes(r.is_active) }],
@@ -67,15 +69,16 @@ export const courses: ResourceConfig = {
 export function AvailabilityEditor({ facultyId }: { facultyId: string }) {
   const list = useList<Row>("/faculty-availability/", { faculty: facultyId });
   const qc = useQueryClient();
+  const toast = useToast();
   const [form, setForm] = useState({ weekday: "1", start: "09:00", end: "12:00", kind: "UNAVAILABLE", note: "" });
   const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   const refresh = () => qc.invalidateQueries({ queryKey: ["/faculty-availability/"] });
   const add = useMutation({
     mutationFn: () => api("/faculty-availability/", { method: "POST", json: { faculty: facultyId, weekday: Number(form.weekday),
       start_min: toMin(form.start), end_min: toMin(form.end), kind: form.kind, note: form.note } }),
-    onSuccess: refresh,
+    onSuccess: () => { refresh(); toast("Availability rule added."); },
   });
-  const del = useMutation({ mutationFn: (id: string) => api(`/faculty-availability/${id}/`, { method: "DELETE" }), onSuccess: refresh });
+  const del = useMutation({ mutationFn: (id: string) => api(`/faculty-availability/${id}/`, { method: "DELETE" }), onSuccess: () => { refresh(); toast("Rule removed."); } });
   const tone = { UNAVAILABLE: "danger", AVOID: "warning", PREFERRED: "success" } as const;
   return (
     <div className="space-y-4">
@@ -108,6 +111,61 @@ export function AvailabilityEditor({ facultyId }: { facultyId: string }) {
       </form>
       {(add.error || del.error) && <Alert>{errorText(add.error || del.error)}</Alert>}
     </div>
+  );
+}
+
+export function RoomClosures({ roomId }: { roomId: string }) {
+  const list = useList<Row>("/room-unavailability/", { room: roomId });
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [form, setForm] = useState({ weekday: "1", start: "08:00", end: "17:00", note: "" });
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const refresh = () => qc.invalidateQueries({ queryKey: ["/room-unavailability/"] });
+  const add = useMutation({
+    mutationFn: () => api("/room-unavailability/", { method: "POST", json: { room: roomId, weekday: Number(form.weekday),
+      start_min: toMin(form.start), end_min: toMin(form.end), note: form.note } }),
+    onSuccess: () => { refresh(); toast("Room closure added. Regenerate or validate timetables to apply it."); },
+  });
+  const del = useMutation({ mutationFn: (id: string) => api(`/room-unavailability/${id}/`, { method: "DELETE" }),
+    onSuccess: () => { refresh(); toast("Closure removed."); } });
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">Weekly times this room cannot be used (maintenance, reserved hours). The generator never schedules
+        classes then, editing and substitutions will not offer the room, and validation flags existing classes.</p>
+      {list.isLoading ? <Spinner /> : (
+        <ul className="divide-y divide-border rounded-lg border border-border">
+          {(list.data ?? []).length === 0 && <li className="p-3 text-sm text-muted">Always available while classes run.</li>}
+          {(list.data ?? []).map((a) => (
+            <li key={a.id} className="flex items-center justify-between p-3 text-sm">
+              <span>{DAY_NAMES[a.weekday]} {fmtMin(a.start_min)}–{fmtMin(a.end_min)} {a.note && <span className="text-muted">· {a.note}</span>}</span>
+              <button className="text-danger" onClick={() => del.mutate(a.id)} aria-label="Remove">✕</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="grid grid-cols-2 gap-2 sm:grid-cols-5" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+        <Select value={form.weekday} onChange={(e) => setForm({ ...form, weekday: e.target.value })} aria-label="Day">
+          {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{DAY_NAMES[d]}</option>)}
+        </Select>
+        <input type="time" aria-label="From" className="rounded-lg border border-border bg-surface px-2 text-sm" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
+        <input type="time" aria-label="To" className="rounded-lg border border-border bg-surface px-2 text-sm" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
+        <input aria-label="Reason" placeholder="Reason" className="rounded-lg border border-border bg-surface px-2 text-sm" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+        <Button type="submit" disabled={add.isPending}>Add</Button>
+      </form>
+      {(add.error || del.error) && <Alert>{errorText(add.error || del.error)}</Alert>}
+    </div>
+  );
+}
+
+function RoomClosuresButton({ row }: { row: Row }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="rounded p-1.5 text-muted hover:bg-surface-2 hover:text-fg" aria-label="Unavailable times" title="Unavailable times" onClick={() => setOpen(true)}>
+        <Clock size={15} />
+      </button>
+      {open && <Modal title={`Unavailable times · ${row.code}`} onClose={() => setOpen(false)}><RoomClosures roomId={row.id} /></Modal>}
+    </>
   );
 }
 
@@ -256,7 +314,9 @@ function InviteCode({ row }: { row: Row }) {
 
 function RevokeButton({ row }: { row: Row }) {
   const qc = useQueryClient();
-  const m = useMutation({ mutationFn: () => api(`/invitations/${row.id}/revoke/`, { method: "POST" }), onSuccess: () => qc.invalidateQueries({ queryKey: ["/invitations/"] }) });
+  const toast = useToast();
+  const m = useMutation({ mutationFn: () => api(`/invitations/${row.id}/revoke/`, { method: "POST" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["/invitations/"] }); toast("Invitation revoked."); } });
   return row.is_usable ? <Button variant="ghost" onClick={() => m.mutate()} disabled={m.isPending}>Revoke</Button> : null;
 }
 

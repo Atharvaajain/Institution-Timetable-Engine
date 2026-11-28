@@ -17,7 +17,8 @@ TABLES = [
 ]
 
 
-def apply(apps, schema_editor):
+def apply(apps, schema_editor, tables=None):
+    tables = TABLES if tables is None else tables
     role = settings.DATABASES["readonly"]["USER"]
     with schema_editor.connection.cursor() as cur:
         cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role])
@@ -25,7 +26,7 @@ def apply(apps, schema_editor):
             return
         q = schema_editor.quote_name
         cur.execute(f"GRANT USAGE ON SCHEMA public TO {q(role)}")
-        for table in TABLES:
+        for table in tables:
             cur.execute(f"GRANT SELECT ON {q(table)} TO {q(role)}")
             cur.execute(f"ALTER TABLE {q(table)} ENABLE ROW LEVEL SECURITY")
             cur.execute(f"DROP POLICY IF EXISTS tenant_readonly ON {q(table)}")
@@ -33,13 +34,14 @@ def apply(apps, schema_editor):
                         "USING (institution_id::text = current_setting('app.institution_id', true))")
 
 
-def revert(apps, schema_editor):
+def revert(apps, schema_editor, tables=None):
+    tables = TABLES if tables is None else tables
     role = settings.DATABASES["readonly"]["USER"]
     with schema_editor.connection.cursor() as cur:
         cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role])
         exists = bool(cur.fetchone())
         q = schema_editor.quote_name
-        for table in TABLES:
+        for table in tables:
             cur.execute(f"DROP POLICY IF EXISTS tenant_readonly ON {q(table)}")
             cur.execute(f"ALTER TABLE {q(table)} DISABLE ROW LEVEL SECURITY")
             if exists:

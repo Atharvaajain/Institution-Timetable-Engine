@@ -255,7 +255,9 @@ class _Model:
                 if len(choice) > 1:
                     m.add_exactly_one([y for _, y in choice])
                 self.rooms[(ui, r.id)] = choice
-        for ivs in intervals.values():
+        for room_id, ivs in intervals.items():
+            for iv in self.p.rooms[room_id].unavailable:  # room closed: a fixed block nobody may overlap
+                ivs.append(m.new_fixed_size_interval_var(iv.day * 1440 + iv.start, iv.end - iv.start, f"closed[{room_id}]"))
             if len(ivs) > 1:
                 m.add_no_overlap(ivs)
 

@@ -110,6 +110,10 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+CONTENT_SECURITY_POLICY = env("CONTENT_SECURITY_POLICY", "; ".join([
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com", "img-src 'self' data: blob:", "connect-src 'self'",
+    "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"]))
 FRONTEND_DIST = Path(env("FRONTEND_DIST", str(BASE_DIR / "frontend_dist")))
 STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
 STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
@@ -127,7 +131,13 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.tenancy.pagination.Pagination",
-    "DEFAULT_THROTTLE_RATES": {"auth": env("AUTH_THROTTLE", "30/min"), "ai": env("AI_THROTTLE", "20/min")},
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],  # applies to views with throttle_scope
+    "DEFAULT_THROTTLE_RATES": {
+        "auth": env("AUTH_THROTTLE", "120/min"),  # per IP: sign-in and sign-up (campuses often share one IP)
+        "login": env("LOGIN_THROTTLE", "10/min"),  # per account: failed/successful sign-in attempts
+        "refresh": env("REFRESH_THROTTLE", "600/min"),  # per IP: silent token refresh on page loads
+        "ai": env("AI_THROTTLE", "20/min"),  # per user
+    },
 }
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
@@ -142,6 +152,10 @@ SILENCED_SYSTEM_CHECKS = ["drf_spectacular.W001", "drf_spectacular.W002"]  # sch
 SPECTACULAR_SETTINGS = {"TITLE": "Institution Timetable Engine API", "VERSION": "1.0.0"}
 
 REDIS_URL = env("REDIS_URL", "redis://127.0.0.1:6379/0")
+# Rate limits must be shared by all gunicorn workers, so production uses Redis; development/tests use local memory.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}
+          if env("USE_REDIS_CACHE", "0" if DEBUG else "1") == "1"
+          else {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = None
 CELERY_TASK_ALWAYS_EAGER = env("CELERY_TASK_ALWAYS_EAGER", "0") == "1"

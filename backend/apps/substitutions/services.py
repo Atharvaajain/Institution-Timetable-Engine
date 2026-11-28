@@ -10,7 +10,14 @@ import datetime as dt
 
 from django.db import transaction
 
-from apps.academics.models import AvailabilityKind, Faculty, FacultyAvailability, Room, TeachingAssignment
+from apps.academics.models import (
+    AvailabilityKind,
+    Faculty,
+    FacultyAvailability,
+    Room,
+    RoomUnavailability,
+    TeachingAssignment,
+)
 from apps.notifications.models import Notification
 from apps.notifications.services import faculty_users, notify, students_of
 from apps.timetables.adapters import build_problem
@@ -76,6 +83,9 @@ def free_rooms(institution_id, entry_id, date: dt.date, start=None, end=None) ->
     size = _audience(a)
     busy = {x["room"] for x in effective_schedule(institution_id, date, date, include_cancelled=False)
             if x["key"] != s["key"] and overlaps(x["start_min"], x["end_min"], start, end)}
+    closed = {str(r) for r in RoomUnavailability.objects.filter(
+        institution_id=institution_id, weekday=s["weekday"], start_min__lt=end, end_min__gt=start).values_list("room_id", flat=True)}
+    busy |= closed
     rooms = Room.objects.filter(institution_id=institution_id, is_active=True, room_type=a.room_type, capacity__gte=size)
     return [{"id": str(r.id), "code": r.code, "name": r.name, "capacity": r.capacity, "building": r.building}
             for r in rooms.order_by("capacity", "code")
@@ -157,10 +167,11 @@ def free_slots(institution_id, entry_id, date: dt.date, target_date: dt.date) ->
         rep = validate(problem, base + [moved], completeness=False)
         hard = [v for v in rep.violations if v.severity == HARD and "candidate" in v.session_ids]
         room = None
-        if hard and all(v.code == "ROOM_CLASH" for v in hard):
+        if hard and all(v.code in ("ROOM_CLASH", "ROOM_UNAVAILABLE") for v in hard):
             busy = {x.room_id for x in base if overlaps(x.start, x.end, b.start, b.end)}
             room = next(({"id": r.id, "code": r.name} for r in sorted(problem.rooms.values(), key=lambda r: r.capacity)
-                         if r.id not in busy and room_fits(problem, req, r)), None)
+                         if r.id not in busy and room_fits(problem, req, r)
+                         and not any(iv.day == b.day and overlaps(b.start, b.end, iv.start, iv.end) for iv in r.unavailable)), None)
         if not hard or room:
             out.append({"date": target_date.isoformat(), "start_min": b.start, "end_min": b.end,
                         "label": f"{fmt(b.start)}–{fmt(b.end)}", "room": room})
