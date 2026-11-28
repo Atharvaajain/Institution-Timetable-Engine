@@ -63,8 +63,10 @@
   ranked substitute → student notification, faculty leave, reports, quick answers, setup assistant confirm,
   PDF and ICS downloads.
 - Production path: built SPA + `collectstatic` + gunicorn with `DEBUG=0` serves SPA routes, assets and API.
-- Not verified here: `docker build` (Docker Hub returned HTTP 429 to this environment; the CI job builds it) and
-  live AI provider calls (no API key configured; covered by tests with a scripted provider).
+- GitHub Actions CI (run 7, commit 159db82): backend (read-only role, pip-audit, `check --deploy`, pytest),
+  frontend (npm audit, typecheck, tests, build) and **Docker image build** all green. A day-swap test that depended
+  on the solver's particular timetable failed once in CI and was made solver-independent (commit 7ca3370).
+- Not verified: live AI provider calls (no API key configured; covered by tests with a scripted provider).
 
 ## Remaining / suggested next steps
 - Configure an AI key (`AI_PROVIDER`, `AI_API_KEY`) and try the assistant/chatbot against a real provider.
