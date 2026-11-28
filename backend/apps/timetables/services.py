@@ -135,8 +135,12 @@ def publish(version: TimetableVersion, *, effective_from, user, note="") -> Publ
                 validation=report.to_dict(), content_hash=adapters.content_hash(sessions))
         else:
             raise PublishError("Archived versions cannot be published. Clone it first.")
-        return Publication.objects.create(institution_id=version.institution_id, timetable=version.timetable,
-                                          version=version, effective_from=effective_from, published_by=user, note=note)
+        pub = Publication.objects.create(institution_id=version.institution_id, timetable=version.timetable,
+                                         version=version, effective_from=effective_from, published_by=user, note=note)
+        from apps.notifications.services import notify_publication
+
+        transaction.on_commit(lambda: notify_publication(pub))
+        return pub
 
 
 def clone(version: TimetableVersion, *, user, notes="") -> TimetableVersion:

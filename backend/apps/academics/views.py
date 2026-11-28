@@ -1,8 +1,9 @@
 from django.db.models import Count
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from apps.tenancy.api import IsAdmin, TenantViewSet
+from apps.tenancy.api import ADMIN, FACULTY, IsAdmin, IsMember, TenantViewSet
 from timetable_core import timegrid
 
 from . import models as m
@@ -46,9 +47,35 @@ class FacultyViewSet(TenantViewSet):
 
 
 class FacultyAvailabilityViewSet(TenantViewSet):
+    """Admins manage everyone's availability; faculty manage only their own."""
+
     queryset = m.FacultyAvailability.objects.all()
     serializer_class = s.FacultyAvailabilitySerializer
     filterset_fields = ["faculty", "weekday", "kind"]
+    permission_classes = [IsMember]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if user.role == ADMIN:
+            return qs
+        if user.role == FACULTY and hasattr(user, "faculty_profile"):
+            return qs.filter(faculty=user.faculty_profile)
+        return qs.none()
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        if user.role == ADMIN:
+            return super().perform_create(serializer)
+        if user.role == FACULTY and hasattr(user, "faculty_profile"):
+            return serializer.save(institution_id=user.institution_id, faculty=user.faculty_profile)
+        raise PermissionDenied("Only faculty can record availability.")
+
+    def perform_update(self, serializer):
+        user = self.request.user
+        if user.role == ADMIN:
+            return serializer.save()
+        return serializer.save(faculty=user.faculty_profile)
 
 
 class TermViewSet(TenantViewSet):

@@ -21,4 +21,5 @@ urlpatterns = [
     path("api/v1/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.academics.urls")),
     path("api/v1/", include("apps.timetables.urls")),
+    path("api/v1/", include("apps.substitutions.urls")),
 ]

@@ -40,6 +40,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.academics",
     "apps.timetables",
+    "apps.substitutions",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
