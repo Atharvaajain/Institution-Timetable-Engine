@@ -40,9 +40,14 @@ def test_publish_notifies_and_effective_schedule_follows_calendar(live, admin_cl
     CalendarException.objects.create(institution=live["institution"], term=live["term"], date=day, kind="HOLIDAY", name="Festival")
     data = admin_client.get(f"/api/v1/effective-schedule/?batch={live['batch'].id}&from={day}&to={day}").data
     assert data["sessions"] == [] and data["holidays"][0]["name"] == "Festival"
-    CalendarException.objects.filter(date=day).update(kind="FOLLOWS_WEEKDAY", follows_weekday=(day.isoweekday() % 5) + 1)
+    week = admin_client.get(f"/api/v1/effective-schedule/?batch={live['batch'].id}&from={day + dt.timedelta(days=1)}"
+                            f"&to={day + dt.timedelta(days=7)}").data["sessions"]
+    follow = next(x["weekday"] for x in week if x["weekday"] != day.isoweekday())  # a weekday this batch has classes on
+    CalendarException.objects.filter(date=day).update(kind="FOLLOWS_WEEKDAY", follows_weekday=follow)
     swapped = admin_client.get(f"/api/v1/effective-schedule/?batch={live['batch'].id}&from={day}&to={day}").data["sessions"]
-    assert swapped and all(x["weekday"] == (day.isoweekday() % 5) + 1 for x in swapped)
+    expected = {(x["entry"], x["start_min"]) for x in week if x["weekday"] == follow}
+    assert swapped and all(x["weekday"] == follow for x in swapped)
+    assert {(x["entry"], x["start_min"]) for x in swapped} == expected
 
 
 def test_emergency_substitution_end_to_end(live, admin_client, django_capture_on_commit_callbacks):
