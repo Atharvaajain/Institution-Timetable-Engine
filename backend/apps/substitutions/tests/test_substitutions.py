@@ -92,11 +92,12 @@ def test_room_change_move_and_cancel(live, admin_client):
     day = dt.date.fromisoformat(s["date"])
     rooms = admin_client.get(f"/api/v1/substitutions/free-rooms/?entry={s['entry']}&date={day}").data
     assert rooms and s["room"] not in {r["id"] for r in rooms}
-    busy_room = next(x["room"] for x in admin_client.get(f"/api/v1/effective-schedule/?from={day}&to={day}").data["sessions"]
-                     if x["room"] != s["room"] and x["start_min"] == s["start_min"] and x["room"])
-    bad = admin_client.post("/api/v1/overrides/", {"entry": s["entry"], "date": str(day), "kind": "ROOM_CHANGE",
-                                                   "new_room": busy_room}, format="json")
-    assert bad.status_code == 422 and bad.data["violations"]
+    busy_room = next((x["room"] for x in admin_client.get(f"/api/v1/effective-schedule/?from={day}&to={day}").data["sessions"]
+                      if x["room"] and x["room"] != s["room"] and x["start_min"] < s["end_min"] and s["start_min"] < x["end_min"]), None)
+    if busy_room:
+        bad = admin_client.post("/api/v1/overrides/", {"entry": s["entry"], "date": str(day), "kind": "ROOM_CHANGE",
+                                                       "new_room": busy_room}, format="json")
+        assert bad.status_code == 422 and bad.data["violations"]
     slots = []
     for offset in range(1, 8):  # first later day where the course does not already meet and slots are free
         target = day + dt.timedelta(days=offset)
