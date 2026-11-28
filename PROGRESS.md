@@ -26,11 +26,23 @@
 - Frontend: `npm run typecheck` ✅, `npm test` → 1 passed, `npm run build` ✅.
 - Benchmark (4 workers): 20 batches/384 sessions optimal in 27 s; 40 batches/764 sessions feasible + verified in 60 s.
 
+## Phase 2 — Admin dashboard + timetable management ✅
+- API: changesets (move/swap/room/lock/faculty/add/remove; optimistic revision; rejects any *new* hard violation),
+  drop-targets, free-rooms, diff, history, publish (effective date), rollback (re-publish), clone, archive, publications.
+- UI: config-driven CRUD for all institution data, shift editor with live period preview, availability editor,
+  invitations (code shown once), users; Generate page (preflight, progress, cancel, diagnosis); version list;
+  time-axis grid (batch/faculty/room/day) with dnd-kit editing, swap, lock, room change, undo/redo, clash panel.
+
+## Phase 3 — Emergency system + portals ✅
+- `apps.substitutions`: effective timetable resolver (publications × calendar × overrides), leave requests and
+  emergency absences, affected classes, ranked substitutes, free rooms/slots per date, overrides validated by the
+  shared validator on the effective day (base timetable untouched; DB triggers still guard published data).
+- `apps.notifications`: in-app notifications (publish, override, revoke, leave decisions), unread count.
+- Portals: `/me/summary`, `/me/schedule`, `/me/electives`; faculty self-service availability.
+- UI: Substitutions desk (absence → affected classes → substitute/room/reschedule/cancel, day overview, revoke),
+  faculty & student home, weekly effective timetable, leave, availability, electives, directory, notifications.
+
 ## Remaining
-- **Phase 2:** admin CRUD screens, generation UI with progress, publish/version history/rollback endpoints + UI,
-  batch/faculty/room/day views, dnd-kit editor (changesets with revision check, drop-targets, swap, lock, undo/redo).
-- **Phase 3:** absences/leave, substitute ranking, room reassignment/moves, date-specific overrides, effective
-  timetable resolver, faculty & student portals, notifications.
 - **Phase 4:** AI setup assistant (confirm-before-save), read-only chatbot on `tt_readonly` + RLS, PDF/Excel/ICS,
   reports, security review, deployment.
 

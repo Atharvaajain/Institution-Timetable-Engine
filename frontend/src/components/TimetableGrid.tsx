@@ -50,12 +50,14 @@ function lanes(items: Entry[]) {
 function Card({ e, style, meta, editable, selected, flagged, onSelect }: { e: Entry; style: CSSProperties; meta: string; editable: boolean; selected: boolean; flagged?: "HARD" | "SOFT"; onSelect?: (e: Entry) => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: e.id, data: e, disabled: !editable || e.is_locked });
   const h = hue(e.course);
-  const muted = e.status === "CANCELLED";
+  const muted = e.status === "CANCELLED" || e.status === "MOVED_AWAY";
+  const draggable = editable && !e.is_locked;
   return (
     <button
       ref={setNodeRef}
-      {...attributes}
-      {...listeners}
+      {...(draggable ? attributes : {})}
+      {...(draggable ? listeners : {})}
+      type="button"
       onClick={() => onSelect?.(e)}
       title={`${e.course_name} (${e.kind.toLowerCase()})\n${fmtMin(e.start_min)}–${fmtMin(e.end_min)} · ${e.room_code ?? "no room"}\n${e.faculty.map((f) => f.name).join(", ")}\n${e.batches.map((b) => b.name).join(", ")}${e.note ? `\n${e.note}` : ""}`}
       style={{ ...style, "--h": h, transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined } as CSSProperties}

@@ -1,4 +1,5 @@
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -27,6 +28,14 @@ def parse_date(value, name, default=None):
         return dt.date.fromisoformat(str(value))
     except ValueError as exc:
         raise ValidationError({name: "Use YYYY-MM-DD."}) from exc
+
+
+def institution_now(user) -> dt.datetime:
+    """Current time in the institution's own time zone (the server runs in UTC)."""
+    try:
+        return timezone.localtime(timezone=ZoneInfo(user.institution.timezone))
+    except Exception:  # noqa: BLE001 - unknown zone name falls back to server time
+        return timezone.localtime()
 
 
 def handle(fn, *args, **kwargs):
@@ -182,7 +191,7 @@ class EffectiveScheduleView(APIView):
 
     def get(self, request):
         p = request.query_params
-        start = parse_date(p.get("from"), "from", timezone.localdate())
+        start = parse_date(p.get("from"), "from", institution_now(request.user).date())
         end = parse_date(p.get("to"), "to", start + dt.timedelta(days=6))
         if end < start or (end - start).days > 62:
             raise ValidationError({"to": "Choose a range of at most 62 days."})
@@ -202,7 +211,7 @@ class MyScheduleView(APIView):
 
     def get(self, request):
         u, p = request.user, request.query_params
-        today = timezone.localdate()
+        today = institution_now(u).date()
         start = parse_date(p.get("from"), "from", today - dt.timedelta(days=today.weekday()))
         end = parse_date(p.get("to"), "to", start + dt.timedelta(days=6))
         if end < start or (end - start).days > 62:
@@ -225,8 +234,8 @@ class MySummaryView(APIView):
 
     def get(self, request):
         u = request.user
-        today = timezone.localdate()
-        now = timezone.localtime()
+        now = institution_now(u)
+        today = now.date()
         minute = now.hour * 60 + now.minute
         out = {"date": today.isoformat(), "unread": Notification.objects.filter(recipient=u, read_at__isnull=True).count()}
         if u.role == Role.FACULTY and hasattr(u, "faculty_profile"):

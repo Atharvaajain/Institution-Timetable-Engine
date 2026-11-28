@@ -6,6 +6,9 @@ import { TermProvider } from "./lib/term";
 import Dashboard from "./pages/Dashboard";
 import Generate from "./pages/Generate";
 import Login from "./pages/Login";
+import Notifications from "./pages/Notifications";
+import { Directory, Electives, MyAvailability, MyLeave, MySchedule, PortalHome } from "./pages/Portal";
+import Substitutions from "./pages/Substitutions";
 import Resource, { RESOURCES } from "./pages/resources";
 import Timetables from "./pages/Timetables";
 import TimetableView from "./pages/TimetableView";
@@ -21,13 +24,25 @@ function AdminOnly({ children }: { children: React.ReactNode }) {
   return user?.role === "ADMIN" ? <>{children}</> : <Navigate to="/" replace />;
 }
 
+function Home() {
+  const { user } = useAuth();
+  return user?.role === "ADMIN" ? <Dashboard /> : <PortalHome />;
+}
+
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Login mode="register" />} />
       <Route element={<Protected />}>
-        <Route index element={<Dashboard />} />
+        <Route index element={<Home />} />
+        <Route path="/substitutions" element={<AdminOnly><Substitutions /></AdminOnly>} />
+        <Route path="/notifications" element={<Notifications />} />
+        <Route path="/my/timetable" element={<MySchedule />} />
+        <Route path="/my/availability" element={<MyAvailability />} />
+        <Route path="/my/leave" element={<MyLeave />} />
+        <Route path="/my/electives" element={<Electives />} />
+        <Route path="/directory" element={<Directory />} />
         <Route path="/timetables" element={<AdminOnly><Timetables /></AdminOnly>} />
         <Route path="/timetables/:id" element={<TimetableView />} />
         <Route path="/generate" element={<AdminOnly><Generate /></AdminOnly>} />

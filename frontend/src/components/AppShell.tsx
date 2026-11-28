@@ -1,8 +1,9 @@
 import clsx from "clsx";
-import { BookOpen, Building2, CalendarDays, CalendarRange, Clock3, DoorOpen, FolderTree, GraduationCap, KeyRound, LayoutDashboard, Layers, LogOut, Moon, Sun, UserCog, Users, Wand2, Link2 } from "lucide-react";
+import { BookOpen, Building2, CalendarDays, CalendarRange, Clock3, DoorOpen, FolderTree, GraduationCap, KeyRound, LayoutDashboard, Layers, LogOut, Moon, Sun, UserCog, Users, Wand2, Link2, Siren, Bell, CalendarClock, Contact, Plane, SlidersHorizontal, Shapes } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth, type Role } from "../lib/auth";
+import { NotificationBell } from "../pages/Notifications";
 import { useTerm } from "../lib/term";
 import { useTheme } from "../lib/theme";
 
@@ -12,6 +13,13 @@ export const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
   { to: "/timetables", label: "Timetables", icon: CalendarDays, roles: A, group: "Scheduling" },
   { to: "/generate", label: "Generate", icon: Wand2, roles: A, group: "Scheduling" },
+  { to: "/substitutions", label: "Substitutions", icon: Siren, roles: A, group: "Scheduling" },
+  { to: "/my/timetable", label: "My timetable", icon: CalendarClock, roles: ["FACULTY", "STUDENT"], group: "" },
+  { to: "/my/availability", label: "Availability", icon: SlidersHorizontal, roles: ["FACULTY"], group: "" },
+  { to: "/my/leave", label: "Leave", icon: Plane, roles: ["FACULTY"], group: "" },
+  { to: "/my/electives", label: "Electives", icon: Shapes, roles: ["STUDENT"], group: "" },
+  { to: "/directory", label: "Directory", icon: Contact, roles: ["FACULTY", "STUDENT"], group: "" },
+  { to: "/notifications", label: "Notifications", icon: Bell, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
   { to: "/terms", label: "Terms", icon: CalendarRange, roles: A, group: "Setup" },
   { to: "/shifts", label: "Shifts & periods", icon: Clock3, roles: A, group: "Setup" },
   { to: "/departments", label: "Departments", icon: Building2, roles: A, group: "Setup" },
@@ -88,6 +96,7 @@ export default function AppShell() {
               {terms.map((t) => <option key={t.id} value={t.id}>{t.is_current ? "● " : ""}{t.name}</option>)}
             </select>
           )}
+          <NotificationBell />
           <button onClick={toggle} className="rounded-lg p-2 text-muted hover:bg-surface-2" aria-label="Toggle theme">
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
