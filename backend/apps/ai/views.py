@@ -120,6 +120,8 @@ class ToolView(APIView):
                                       today=institution_now(request.user).date()))
         except tools.ToolError as exc:
             return Response({"detail": str(exc)}, status=400)
+        except tools.ToolUnavailable as exc:
+            return Response({"detail": str(exc)}, status=UNAVAILABLE)
 
 
 class ChatView(APIView):
@@ -156,6 +158,8 @@ class ChatView(APIView):
                                            today=now.date())
                     except tools.ToolError as exc:
                         result = {"error": str(exc)}
+                    except tools.ToolUnavailable as exc:
+                        return Response({"detail": str(exc)}, status=UNAVAILABLE)
                     trace.append({"tool": call["name"], "arguments": call["arguments"], "ok": "error" not in result})
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, default=str)[:12000]})
         except providers.AIUnavailable as exc:

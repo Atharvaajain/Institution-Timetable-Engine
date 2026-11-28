@@ -229,3 +229,19 @@ def test_preflight_explains_a_fixed_room_that_is_almost_never_open():
                             Room("lab", "Lab", 30, "LAB", frozenset({"pc"}))])
     p.requirements["math"] = Requirement("math", "Maths", "m", "LECTURE", ("g1",), ("f1",), 3, fixed_room_id="r1")
     assert "ROOM_UNAVAILABLE_FIXED" in {i.code for i in preflight(p).issues}
+
+
+def test_locking_one_elective_option_fixes_the_whole_elective_slot():
+    p = synth.institution(4, seed=3)
+    first = solve(p, SolveOptions(time_limit_s=20))
+    opt = next(s for s in first.sessions if s.elective_group_id)
+    p.locks = [Placement(opt.requirement_id, opt.day, opt.start, opt.end, opt.room_id)]
+    assert preflight(p).ok
+    res = solve(p, SolveOptions(time_limit_s=20))
+    assert res.ok and res.report.is_publishable
+    at_lock = [s for s in res.sessions if s.elective_group_id and (s.day, s.start) == (opt.day, opt.start)]
+    assert len(at_lock) == 2  # both options run in the locked slot
+    sibling = next(s for s in first.sessions if s.elective_group_id and s.requirement_id != opt.requirement_id)
+    p.locks.append(Placement(sibling.requirement_id, (opt.day % 5) + 1, opt.start, opt.end))
+    p.locks.append(Placement(sibling.requirement_id, ((opt.day + 1) % 5) + 1, opt.start, opt.end))
+    assert "LOCK_ELECTIVE_TIMES" in {i.code for i in preflight(p).issues}

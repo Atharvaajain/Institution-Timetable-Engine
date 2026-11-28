@@ -43,12 +43,17 @@ def test_preflight_and_generation_end_to_end(demo, admin_client, django_capture_
 def test_locked_entries_survive_regeneration(demo, admin_client, django_capture_on_commit_callbacks):
     term = str(demo["term"].id)
     v1 = generate(admin_client, django_capture_on_commit_callbacks, term=term).result_version
-    pinned = v1.entries.filter(kind="LECTURE").order_by("weekday", "start_min").last()
-    TimetableEntry.objects.filter(pk=pinned.pk).update(is_locked=True)
-    v2 = generate(admin_client, django_capture_on_commit_callbacks, term=term, base_version=str(v1.id)).result_version
+    pinned = v1.entries.filter(kind="LECTURE", elective_group=None).order_by("weekday", "start_min").last()
+    option = v1.entries.filter(elective_group__isnull=False).first()  # locking one elective option fixes its slot
+    TimetableEntry.objects.filter(pk__in=[pinned.pk, option.pk]).update(is_locked=True)
+    job = generate(admin_client, django_capture_on_commit_callbacks, term=term, base_version=str(v1.id))
+    v2 = job.result_version
+    assert v2 is not None, (job.status, job.preflight)
     assert v2.number == 2 and v2.parent_id == v1.id
     kept = v2.entries.get(assignment=pinned.assignment, weekday=pinned.weekday, start_min=pinned.start_min)
     assert kept.is_locked and kept.room_id == pinned.room_id
+    assert v2.entries.filter(elective_group=option.elective_group, weekday=option.weekday,
+                             start_min=option.start_min).count() == 2  # both options kept in the locked slot
 
 
 def test_preflight_failure_is_explained(demo, admin_client, django_capture_on_commit_callbacks):

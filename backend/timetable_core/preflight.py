@@ -247,9 +247,18 @@ def preflight(problem: Problem) -> PreflightReport:
         if n > r.sessions_per_week:
             err("LOCK_TOO_MANY", f"{r.name} has {n} locked sessions but only {r.sessions_per_week} per week.", "", [rid])
     if problem.locks:
+        # Elective synchronisation is enforced by the solver (locking one option fixes the whole slot), so only real
+        # clashes between locked classes count here.
         for v in validate(problem, lock_sessions(problem), completeness=False).hard:
-            if v.code != "MISSING_ROOM":
+            if v.code not in ("MISSING_ROOM", "ELECTIVE_SYNC"):
                 err("LOCK_CONFLICT", f"Locked classes conflict: {v.message}", "Unlock or move one of them.")
+        for eid, e in problem.electives.items():
+            option_ids = {o.id for o in problem.elective_options(eid)}
+            times = {(lk.day, lk.start, lk.end) for lk in problem.locks if lk.requirement_id in option_ids}
+            per_week = max((o.sessions_per_week for o in problem.elective_options(eid)), default=0)
+            if len(times) > per_week:
+                err("LOCK_ELECTIVE_TIMES", f"Options of elective {e.name} are locked at {len(times)} different times, "
+                    f"but the elective meets only {per_week} time(s) a week.", "Lock its options at the same times.", [eid])
 
     rep.stats = {
         "assignments": len(problem.requirements),

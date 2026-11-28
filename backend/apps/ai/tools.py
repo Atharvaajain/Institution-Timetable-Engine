@@ -32,9 +32,18 @@ class ToolError(Exception):
     pass
 
 
+class ToolUnavailable(Exception):
+    """The SELECT-only connection is not configured: fail closed, never fall back to the read/write connection."""
+
+
 def bind(institution_id) -> None:
-    with connections[RO].cursor() as cur:
-        cur.execute("SELECT set_config('app.institution_id', %s, false)", [str(institution_id)])
+    from django.db import DatabaseError
+
+    try:
+        with connections[RO].cursor() as cur:
+            cur.execute("SELECT set_config('app.institution_id', %s, false)", [str(institution_id)])
+    except DatabaseError as exc:
+        raise ToolUnavailable("Read-only data access is not configured on this server.") from exc
 
 
 def _date(value, default=None) -> dt.date:

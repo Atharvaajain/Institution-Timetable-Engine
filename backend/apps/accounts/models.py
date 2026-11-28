@@ -60,6 +60,15 @@ class User(AbstractBaseUser, PermissionsMixin):
     def __str__(self):
         return self.email
 
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        super().clean()
+        if self.role == Role.SUPERUSER and self.institution_id:
+            raise ValidationError({"institution": "Platform superusers do not belong to an institution."})
+        if self.role != Role.SUPERUSER and not self.institution_id:
+            raise ValidationError({"institution": "Admins, faculty and students must belong to an institution."})
+
     def revoke_sessions(self):
         self.token_version += 1
         self.save(update_fields=["token_version"])

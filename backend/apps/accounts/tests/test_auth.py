@@ -113,3 +113,22 @@ def test_login_is_rate_limited_per_account(demo):
     assert codes[:10] == [401] * 10 and codes[-1] == 429
     # Another account from the same address is not locked out by someone else's failures.
     assert c.post("/api/v1/auth/login/", {"email": "other@demo.edu", "password": "x"}, format="json").status_code == 401
+
+
+def test_platform_admin_creates_institution_admin_with_clear_validation(db):
+    from django.test import Client
+
+    from apps.tenancy.models import Institution
+
+    root = User.objects.create_superuser("root@platform.test", "Root-pass-2026!")
+    c = Client()
+    c.force_login(root)
+    inst = Institution.objects.create(name="X College", code="x")
+    form = {"email": "a@x.edu", "full_name": "A", "role": "ADMIN", "password1": "Str0ng-pass-2026",
+            "password2": "Str0ng-pass-2026", "usable_password": "true"}
+    r = c.post("/admin/accounts/user/add/", form)
+    assert r.status_code == 200 and "must belong to an institution" in r.content.decode()  # form error, not a 500
+    r = c.post("/admin/accounts/user/add/", {**form, "institution": inst.pk})
+    assert r.status_code == 302 and User.objects.get(email="a@x.edu").institution_id == inst.id
+    assert APIClient().post("/api/v1/auth/login/", {"email": "a@x.edu", "password": "Str0ng-pass-2026"},
+                            format="json").status_code == 200

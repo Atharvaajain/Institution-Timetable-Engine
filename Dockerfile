@@ -12,7 +12,11 @@ WORKDIR /app
 COPY backend/ ./
 RUN pip install --no-cache-dir . && useradd --system --uid 1000 app
 COPY --from=web /web/dist /app/frontend_dist
-RUN DJANGO_SECRET_KEY=build-only-not-used-at-runtime python manage.py collectstatic --noinput
+COPY deploy/start.sh /app/start.sh
+RUN DJANGO_SECRET_KEY=build-only-not-used-at-runtime python manage.py collectstatic --noinput && chmod 755 /app/start.sh
 USER app
 EXPOSE 8000
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "120", "--access-logfile", "-"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+  CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/health/' % os.environ.get('PORT', '8000'), timeout=4)"
+# Migrations, read-only role, job recovery, optional superuser/demo data, optional in-container worker, gunicorn.
+CMD ["/app/start.sh"]

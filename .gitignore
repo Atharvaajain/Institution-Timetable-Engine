@@ -12,3 +12,5 @@ media/
 staticfiles/
 *.log
 *.tsbuildinfo
+backend/frontend_dist/
+*.rdb

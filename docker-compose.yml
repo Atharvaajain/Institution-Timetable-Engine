@@ -28,7 +28,6 @@ services:
       DB_HOST: db
       REDIS_URL: redis://redis:6379/0
       DJANGO_DEBUG: "0"
-    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120"
     ports: ["8000:8000"]
     depends_on:
       db: {condition: service_healthy}
@@ -40,5 +39,7 @@ services:
     environment: *appenv
     command: celery -A config worker -l info --concurrency 1
     depends_on: [web]
+    healthcheck:
+      disable: true
 volumes:
   pgdata:

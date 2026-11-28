@@ -47,6 +47,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.health.HealthCheckMiddleware",  # answers load-balancer probes before host/HTTPS checks
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -70,25 +71,27 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = "config.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("DB_NAME", "timetable"),
-        "USER": env("DB_USER", "tt_app"),
-        "PASSWORD": env("DB_PASSWORD", ""),
-        "HOST": env("DB_HOST", "127.0.0.1"),
-        "PORT": env("DB_PORT", "5432"),
-        "CONN_MAX_AGE": 60,
-    }
-}
-# SELECT-only connection used exclusively by the AI chatbot tools (role created by scripts/dev_setup.sh or
-# deploy/postgres/init.sql; grants + row-level security are applied by apps.ai migrations).
+def _database_from_url(url: str) -> dict:
+    """postgresql://user:password@host:port/name?sslmode=require (Render, Neon, Supabase, Railway...)."""
+    from urllib.parse import parse_qs, unquote, urlparse
+
+    u = urlparse(url)
+    return {"NAME": unquote(u.path.lstrip("/")), "USER": unquote(u.username or ""), "PASSWORD": unquote(u.password or ""),
+            "HOST": u.hostname or "", "PORT": str(u.port or 5432), "OPTIONS": {k: v[0] for k, v in parse_qs(u.query).items()}}
+
+
+_db = _database_from_url(env("DATABASE_URL")) if env("DATABASE_URL") else {
+    "NAME": env("DB_NAME", "timetable"), "USER": env("DB_USER", "tt_app"), "PASSWORD": env("DB_PASSWORD", ""),
+    "HOST": env("DB_HOST", "127.0.0.1"), "PORT": env("DB_PORT", "5432"), "OPTIONS": {}}
+DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql", "CONN_MAX_AGE": 60, "CONN_HEALTH_CHECKS": True, **_db}}
+# SELECT-only connection used exclusively by the AI chatbot tools. The role is created by `manage.py setup_readonly_role`
+# (run at startup), scripts/dev_setup.sh or deploy/postgres/init-roles.sh; grants + row-level security by apps.ai.
 DATABASES["readonly"] = {
     **DATABASES["default"],
     "USER": env("READONLY_DB_USER", "tt_readonly"),
     "PASSWORD": env("READONLY_DB_PASSWORD", ""),
     "CONN_MAX_AGE": 0,
-    "OPTIONS": {"options": "-c default_transaction_read_only=on -c statement_timeout=5000"},
+    "OPTIONS": {**_db["OPTIONS"], "options": "-c default_transaction_read_only=on -c statement_timeout=5000"},
     "TEST": {"MIRROR": "default"},
 }
 
@@ -182,6 +185,8 @@ if not DEBUG:
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
+    "loggers": {"django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False}},
 }

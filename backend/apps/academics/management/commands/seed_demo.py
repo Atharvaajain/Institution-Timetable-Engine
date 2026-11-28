@@ -14,9 +14,13 @@ class Command(BaseCommand):
         parser.add_argument("--code", default="demo")
         parser.add_argument("--batches", type=int, default=4)
         parser.add_argument("--admin-email", default="admin@demo.edu")
+        parser.add_argument("--if-missing", action="store_true", help="Do nothing if the institution already exists.")
 
     def handle(self, *args, **opts):
         if Institution.objects.filter(code=opts["code"]).exists():
+            if opts["if_missing"]:
+                self.stdout.write(f"Demo institution '{opts['code']}' already exists; nothing to do.")
+                return
             raise CommandError(f"Institution '{opts['code']}' already exists.")
         password = os.environ.get("DEMO_ADMIN_PASSWORD") or ("demo-pass-2026" if settings.DEBUG else None)
         if not password:

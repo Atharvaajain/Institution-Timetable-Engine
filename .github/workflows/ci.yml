@@ -68,6 +68,33 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tt_app
+          POSTGRES_PASSWORD: tt_app_ci
+          POSTGRES_DB: timetable
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U tt_app -d timetable" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t institution-timetable-engine:ci .
+      - name: Start the production image as a cloud platform would
+        run: |
+          docker run -d --name app --network host \
+            -e PORT=8000 -e DJANGO_DEBUG=0 -e DJANGO_SECRET_KEY="$(openssl rand -hex 32)" \
+            -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 -e DJANGO_SSL_REDIRECT=1 \
+            -e DATABASE_URL=postgresql://tt_app:tt_app_ci@127.0.0.1:5432/timetable -e REDIS_URL=redis://127.0.0.1:6379/0 \
+            -e READONLY_DB_PASSWORD="$(openssl rand -hex 16)" -e RUN_WORKER=1 -e WEB_CONCURRENCY=1 -e SOLVER_WORKERS=2 \
+            -e SEED_DEMO=1 -e DEMO_ADMIN_PASSWORD=ci-smoke-pass-2026 \
+            -e DJANGO_SUPERUSER_EMAIL=root@ci.invalid -e DJANGO_SUPERUSER_PASSWORD=ci-root-pass-2026 \
+            institution-timetable-engine:ci
+      - name: Smoke test (health, app, sign-in, generation through the worker)
+        run: python3 deploy/smoke_test.py http://127.0.0.1:8000 --email admin@demo.edu --password ci-smoke-pass-2026 --wait 240
+      - name: Container logs
+        if: always()
+        run: docker logs app 2>&1 | tail -80
