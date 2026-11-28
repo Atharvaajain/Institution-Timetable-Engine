@@ -33,7 +33,9 @@ def test_preflight_and_generation_end_to_end(demo, admin_client, django_capture_
     assert report["is_valid"] and report["is_publishable"], report["violations"][:3]
     batch = Batch.objects.filter(term=term, parent__isnull=True).first()
     rows = admin_client.get(f"/api/v1/versions/{version.id}/entries/?batch={batch.id}").data
-    assert rows and all(any(b["id"] == str(batch.id) for b in r["batches"]) for r in rows)
+    allowed = {str(batch.id), *(str(x) for x in batch.subgroups.values_list("id", flat=True))}
+    assert rows and all(any(b["id"] in allowed for b in r["batches"]) for r in rows)
+    assert any(r["kind"] == "LAB" for r in rows)  # sub-batch labs appear in the batch view
     detail = admin_client.get(f"/api/v1/generation-jobs/{job.id}/").data
     assert detail["result"]["solver_status"] in ("OPTIMAL", "FEASIBLE")
 

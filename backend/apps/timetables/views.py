@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.academics.models import Term
+from apps.academics.models import Batch, Term
 from apps.tenancy.api import ADMIN, IsAdmin, IsAdminOrReadOnly, TenantViewSet
 
 from . import adapters, editing, services
@@ -62,8 +62,10 @@ class VersionViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet):
         version = self.get_object()
         qs = adapters.version_entries(version)
         params = request.query_params
-        if params.get("batch"):
-            qs = qs.filter(batch_links__batch_id=params["batch"])
+        if params.get("batch"):  # a batch sees its own, its sub-groups' and its parent's classes
+            batch = Batch.objects.filter(pk=params["batch"], institution_id=request.user.institution_id).first()
+            ids = {batch.pk, batch.parent_id, *batch.subgroups.values_list("pk", flat=True)} - {None} if batch else set()
+            qs = qs.filter(batch_links__batch_id__in=ids)
         if params.get("faculty"):
             qs = qs.filter(faculty_links__faculty_id=params["faculty"])
         if params.get("room"):

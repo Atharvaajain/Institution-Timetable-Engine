@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import type React from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 
 export function Button({ variant = "primary", className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -84,4 +85,95 @@ export function errorText(e: unknown): string {
     return Array.isArray(first) ? String(first[0]) : String(first);
   }
   return e instanceof Error ? e.message : "Something went wrong.";
+}
+
+export function Select({ label, error, children, className, ...p }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string; error?: string }) {
+  const el = (
+    <select
+      {...p}
+      className={clsx("w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary", className)}
+    >
+      {children}
+    </select>
+  );
+  if (!label) return el;
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      {el}
+      {error && <span className="text-xs text-danger">{error}</span>}
+    </label>
+  );
+}
+
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 md:p-10" onMouseDown={onClose}>
+      <div
+        role="dialog"
+        aria-label={title}
+        className={clsx("w-full rounded-xl border border-border bg-surface shadow-xl", wide ? "max-w-4xl" : "max-w-lg")}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <header className="flex items-center justify-between border-b border-border px-5 py-3">
+          <h2 className="font-semibold">{title}</h2>
+          <button onClick={onClose} className="rounded p-1 text-muted hover:bg-surface-2" aria-label="Close">✕</button>
+        </header>
+        <div className="p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function Spinner({ label = "Loading…" }: { label?: string }) {
+  return (
+    <div className="flex items-center gap-2 p-6 text-sm text-muted">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" /> {label}
+    </div>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-dashed border-border p-10 text-center">
+      <p className="font-medium">{title}</p>
+      {children && <div className="mt-1 text-sm text-muted">{children}</div>}
+    </div>
+  );
+}
+
+export function Alert({ tone = "danger", children }: { tone?: "danger" | "warning" | "success"; children: ReactNode }) {
+  return (
+    <div
+      role="alert"
+      className={clsx(
+        "rounded-lg px-3 py-2 text-sm",
+        tone === "danger" && "bg-danger/10 text-danger",
+        tone === "warning" && "bg-warning/10 text-warning",
+        tone === "success" && "bg-success/10 text-success",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function fieldErrors(e: unknown): Record<string, string> {
+  const data = (e as { data?: Record<string, unknown> })?.data;
+  const out: Record<string, string> = {};
+  if (data && typeof data === "object")
+    for (const [k, v] of Object.entries(data)) out[k] = Array.isArray(v) ? v.map(String).join(" ") : String(v);
+  return out;
 }

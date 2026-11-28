@@ -1,26 +1,39 @@
 import clsx from "clsx";
-import { BookOpen, Building2, CalendarDays, DoorOpen, GraduationCap, LayoutDashboard, LogOut, Moon, Sun, Users, Wand2 } from "lucide-react";
+import { BookOpen, Building2, CalendarDays, CalendarRange, Clock3, DoorOpen, FolderTree, GraduationCap, KeyRound, LayoutDashboard, Layers, LogOut, Moon, Sun, UserCog, Users, Wand2, Link2 } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth, type Role } from "../lib/auth";
+import { useTerm } from "../lib/term";
 import { useTheme } from "../lib/theme";
 
-const NAV: { to: string; label: string; icon: typeof LayoutDashboard; roles: Role[] }[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["ADMIN", "FACULTY", "STUDENT"] },
-  { to: "/timetables", label: "Timetables", icon: CalendarDays, roles: ["ADMIN", "FACULTY", "STUDENT"] },
-  { to: "/generate", label: "Generate", icon: Wand2, roles: ["ADMIN"] },
-  { to: "/departments", label: "Departments", icon: Building2, roles: ["ADMIN"] },
-  { to: "/batches", label: "Batches", icon: GraduationCap, roles: ["ADMIN"] },
-  { to: "/faculty", label: "Faculty", icon: Users, roles: ["ADMIN"] },
-  { to: "/rooms", label: "Rooms", icon: DoorOpen, roles: ["ADMIN"] },
-  { to: "/courses", label: "Courses", icon: BookOpen, roles: ["ADMIN"] },
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; roles: Role[]; group: string };
+const A: Role[] = ["ADMIN"];
+export const NAV: NavItem[] = [
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["ADMIN", "FACULTY", "STUDENT"], group: "" },
+  { to: "/timetables", label: "Timetables", icon: CalendarDays, roles: A, group: "Scheduling" },
+  { to: "/generate", label: "Generate", icon: Wand2, roles: A, group: "Scheduling" },
+  { to: "/terms", label: "Terms", icon: CalendarRange, roles: A, group: "Setup" },
+  { to: "/shifts", label: "Shifts & periods", icon: Clock3, roles: A, group: "Setup" },
+  { to: "/departments", label: "Departments", icon: Building2, roles: A, group: "Setup" },
+  { to: "/programs", label: "Programs", icon: FolderTree, roles: A, group: "Setup" },
+  { to: "/rooms", label: "Rooms", icon: DoorOpen, roles: A, group: "Setup" },
+  { to: "/faculty", label: "Faculty", icon: Users, roles: A, group: "Setup" },
+  { to: "/courses", label: "Courses", icon: BookOpen, roles: A, group: "Setup" },
+  { to: "/batches", label: "Batches", icon: GraduationCap, roles: A, group: "Setup" },
+  { to: "/electives", label: "Electives", icon: Layers, roles: A, group: "Setup" },
+  { to: "/assignments", label: "Assignments", icon: Link2, roles: A, group: "Setup" },
+  { to: "/calendar", label: "Calendar", icon: CalendarRange, roles: A, group: "Setup" },
+  { to: "/invitations", label: "Invitations", icon: KeyRound, roles: A, group: "Access" },
+  { to: "/users", label: "Users", icon: UserCog, roles: A, group: "Access" },
 ];
 
 export default function AppShell() {
   const { user, logout } = useAuth();
   const { dark, toggle } = useTheme();
   const [open, setOpen] = useState(false);
+  const { terms, term, setTermId } = useTerm();
   const items = NAV.filter((n) => user && n.roles.includes(user.role));
+  const groups = [...new Set(items.map((i) => i.group))];
   return (
     <div className="flex min-h-screen">
       <aside
@@ -38,8 +51,11 @@ export default function AppShell() {
             <div className="truncate text-xs text-muted">{user?.institution?.name}</div>
           </div>
         </div>
-        <nav className="space-y-1">
-          {items.map(({ to, label, icon: Icon }) => (
+        <nav className="space-y-4 overflow-y-auto pb-6" style={{ maxHeight: "calc(100vh - 110px)" }}>
+          {groups.map((g) => (
+          <div key={g} className="space-y-1">
+          {g && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">{g}</div>}
+          {items.filter((i) => i.group === g).map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -55,6 +71,8 @@ export default function AppShell() {
               <Icon size={18} /> {label}
             </NavLink>
           ))}
+          </div>
+          ))}
         </nav>
       </aside>
       {open && <div className="fixed inset-0 z-20 bg-black/40 md:hidden" onClick={() => setOpen(false)} />}
@@ -64,6 +82,12 @@ export default function AppShell() {
             ☰
           </button>
           <div className="flex-1" />
+          {terms.length > 0 && (
+            <select aria-label="Academic term" value={term?.id ?? ""} onChange={(e) => setTermId(e.target.value)}
+              className="max-w-64 rounded-lg border border-border bg-surface px-2 py-1.5 text-sm">
+              {terms.map((t) => <option key={t.id} value={t.id}>{t.is_current ? "● " : ""}{t.name}</option>)}
+            </select>
+          )}
           <button onClick={toggle} className="rounded-lg p-2 text-muted hover:bg-surface-2" aria-label="Toggle theme">
             {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
