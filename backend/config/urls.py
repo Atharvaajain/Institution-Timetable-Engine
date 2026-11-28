@@ -1,9 +1,10 @@
 import os
 
+from django.conf import settings
 from django.contrib import admin
 from django.db import connection
-from django.http import JsonResponse
-from django.urls import include, path
+from django.http import Http404, HttpResponse, JsonResponse
+from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 
@@ -11,6 +12,14 @@ def health(_request):
     with connection.cursor() as cur:
         cur.execute("SELECT 1")
     return JsonResponse({"status": "ok"})
+
+
+def spa(_request):
+    """Serve the built React app for client-side routes (production single-origin deployment)."""
+    index = settings.FRONTEND_DIST / "index.html"
+    if not index.exists():
+        raise Http404("Frontend is not built.")
+    return HttpResponse(index.read_bytes(), content_type="text/html")
 
 
 urlpatterns = [
@@ -22,4 +31,7 @@ urlpatterns = [
     path("api/v1/", include("apps.academics.urls")),
     path("api/v1/", include("apps.timetables.urls")),
     path("api/v1/", include("apps.substitutions.urls")),
+    path("api/v1/", include("apps.ai.urls")),
+    path("api/v1/", include("apps.reports.urls")),
 ]
+urlpatterns.append(re_path(r"^(?!api/|static/|admin/).*$", spa))

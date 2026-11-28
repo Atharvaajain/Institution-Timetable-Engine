@@ -44,6 +44,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_staff = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)
     token_version = models.PositiveIntegerField(default=0)
+    calendar_token = models.UUIDField(null=True, blank=True, unique=True, editable=False)  # secret ICS feed URL
 
     objects = UserManager()
     USERNAME_FIELD = "email"

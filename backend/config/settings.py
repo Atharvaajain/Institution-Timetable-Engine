@@ -42,10 +42,13 @@ INSTALLED_APPS = [
     "apps.timetables",
     "apps.substitutions",
     "apps.notifications",
+    "apps.ai",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -78,6 +81,16 @@ DATABASES = {
         "CONN_MAX_AGE": 60,
     }
 }
+# SELECT-only connection used exclusively by the AI chatbot tools (role created by scripts/dev_setup.sh or
+# deploy/postgres/init.sql; grants + row-level security are applied by apps.ai migrations).
+DATABASES["readonly"] = {
+    **DATABASES["default"],
+    "USER": env("READONLY_DB_USER", "tt_readonly"),
+    "PASSWORD": env("READONLY_DB_PASSWORD", ""),
+    "CONN_MAX_AGE": 0,
+    "OPTIONS": {"options": "-c default_transaction_read_only=on -c statement_timeout=5000"},
+    "TEST": {"MIRROR": "default"},
+}
 
 AUTH_USER_MODEL = "accounts.User"
 PASSWORD_HASHERS = [
@@ -97,6 +110,11 @@ USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+FRONTEND_DIST = Path(env("FRONTEND_DIST", str(BASE_DIR / "frontend_dist")))
+STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
+STORAGES = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+            "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage" if not DEBUG
+                            else "django.contrib.staticfiles.storage.StaticFilesStorage"}}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
@@ -109,7 +127,7 @@ REST_FRAMEWORK = {
         "rest_framework.filters.OrderingFilter",
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.tenancy.pagination.Pagination",
-    "DEFAULT_THROTTLE_RATES": {"auth": env("AUTH_THROTTLE", "30/min")},
+    "DEFAULT_THROTTLE_RATES": {"auth": env("AUTH_THROTTLE", "30/min"), "ai": env("AI_THROTTLE", "20/min")},
 }
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
@@ -120,6 +138,7 @@ SIMPLE_JWT = {
     "USER_ID_FIELD": "id",
 }
 REFRESH_COOKIE = {"name": "tt_refresh", "path": "/api/v1/auth/", "secure": not DEBUG, "samesite": "Strict"}
+SILENCED_SYSTEM_CHECKS = ["drf_spectacular.W001", "drf_spectacular.W002"]  # schema hints for plain APIViews
 SPECTACULAR_SETTINGS = {"TITLE": "Institution Timetable Engine API", "VERSION": "1.0.0"}
 
 REDIS_URL = env("REDIS_URL", "redis://127.0.0.1:6379/0")
@@ -128,6 +147,11 @@ CELERY_RESULT_BACKEND = None
 CELERY_TASK_ALWAYS_EAGER = env("CELERY_TASK_ALWAYS_EAGER", "0") == "1"
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+AI_PROVIDER = env("AI_PROVIDER", "")  # openai | groq | gemini | "" (disabled)
+AI_API_KEY = env("AI_API_KEY", "")
+AI_MODEL = env("AI_MODEL", "")
+AI_BASE_URL = env("AI_BASE_URL", "")
+AI_TIMEOUT = int(env("AI_TIMEOUT", "30"))
 SOLVER_WORKERS = int(env("SOLVER_WORKERS", str(min(8, os.cpu_count() or 1))))
 SOLVER_MAX_SECONDS = int(env("SOLVER_MAX_SECONDS", "600"))
 
@@ -135,7 +159,9 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env("DJANGO_SSL_REDIRECT", "1") == "1"
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env("DJANGO_HSTS_SUBDOMAINS", "0") == "1"
+    SECURE_HSTS_PRELOAD = env("DJANGO_HSTS_PRELOAD", "0") == "1"
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
 

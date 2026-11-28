@@ -1,0 +1,44 @@
+# Production-style stack. Copy deploy/env.example to .env, fill in secrets, then: docker compose up -d --build
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      DB_NAME: ${DB_NAME:-timetable}
+      DB_USER: ${DB_USER:-tt_app}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      READONLY_DB_USER: ${READONLY_DB_USER:-tt_readonly}
+      READONLY_DB_PASSWORD: ${READONLY_DB_PASSWORD:?set READONLY_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: &appenv
+      DB_HOST: db
+      REDIS_URL: redis://redis:6379/0
+      DJANGO_DEBUG: "0"
+    command: sh -c "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120"
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+  worker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: *appenv
+    command: celery -A config worker -l info --concurrency 1
+    depends_on: [web]
+volumes:
+  pgdata:
