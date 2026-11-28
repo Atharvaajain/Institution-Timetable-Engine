@@ -43,9 +43,13 @@ class EntrySerializer(serializers.ModelSerializer):
 
 
 class PublicationSerializer(serializers.ModelSerializer):
+    version_number = serializers.IntegerField(source="version.number", read_only=True)
+    published_by_email = serializers.EmailField(source="published_by.email", default=None, read_only=True)
+
     class Meta:
         model = Publication
-        fields = ["id", "timetable", "version", "effective_from", "published_by", "note", "created_at"]
+        fields = ["id", "timetable", "version", "version_number", "effective_from", "published_by",
+                  "published_by_email", "note", "created_at"]
 
 
 class GenerationJobSerializer(TenantSerializer):

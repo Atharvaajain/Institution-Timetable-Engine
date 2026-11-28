@@ -125,6 +125,18 @@ class EntryBatch(TenantModel):
         constraints = [models.UniqueConstraint(fields=["entry", "batch"], name="uniq_entry_batch")]
 
 
+class TimetableChange(TenantModel):
+    """Audit trail of editor changesets (each one bumps the draft's revision)."""
+
+    version = models.ForeignKey(TimetableVersion, on_delete=models.CASCADE, related_name="changes")
+    user = models.ForeignKey("accounts.User", null=True, on_delete=models.SET_NULL, related_name="+")
+    revision = models.PositiveIntegerField()
+    ops = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
 class Publication(TenantModel):
     """The version active on date D is the latest publication with effective_from <= D. Versions never change."""
 

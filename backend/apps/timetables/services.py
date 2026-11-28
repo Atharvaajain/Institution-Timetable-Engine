@@ -14,7 +14,7 @@ from timetable_core.preflight import preflight
 from timetable_core.validator import Report, validate
 
 from . import adapters
-from .models import GenerationJob, Timetable, TimetableVersion
+from .models import GenerationJob, Publication, Timetable, TimetableVersion
 
 log = logging.getLogger(__name__)
 STATUS_MAP = {
@@ -105,3 +105,49 @@ def run_generation(job_id: str) -> GenerationJob:
         job.progress = dict(latest)
     job.save()
     return job
+
+
+class PublishError(Exception):
+    def __init__(self, detail, report=None):
+        super().__init__(detail)
+        self.detail, self.report = detail, report
+
+
+def publish(version: TimetableVersion, *, effective_from, user, note="") -> Publication:
+    """Validate, freeze and activate a draft from `effective_from`. Published versions never change afterwards."""
+
+    with transaction.atomic():
+        version = TimetableVersion.objects.select_for_update().select_related("timetable__term").get(pk=version.pk)
+        term = version.timetable.term
+        if not term.start_date <= effective_from <= term.end_date:
+            raise PublishError(f"The effective date must fall within {term.name} ({term.start_date} to {term.end_date}).")
+        if version.status == TimetableVersion.Status.PUBLISHED:
+            report = validate_version(version)
+            if not report.is_valid:
+                raise PublishError("This version no longer passes validation (master data changed).", report.to_dict())
+        elif version.status == TimetableVersion.Status.DRAFT:
+            problem, sessions = adapters.problem_for_version(version)
+            report = validate(problem, sessions)
+            if not report.is_publishable:
+                raise PublishError("Resolve all clashes and unscheduled classes before publishing.", report.to_dict())
+            TimetableVersion.objects.filter(pk=version.pk).update(
+                status=TimetableVersion.Status.PUBLISHED, published_at=timezone.now(), published_by=user,
+                validation=report.to_dict(), content_hash=adapters.content_hash(sessions))
+        else:
+            raise PublishError("Archived versions cannot be published. Clone it first.")
+        return Publication.objects.create(institution_id=version.institution_id, timetable=version.timetable,
+                                          version=version, effective_from=effective_from, published_by=user, note=note)
+
+
+def clone(version: TimetableVersion, *, user, notes="") -> TimetableVersion:
+    problem, sessions = adapters.problem_for_version(version)
+    report = validate(problem, sessions)
+    source = (TimetableVersion.Source.RESTORED if version.status != TimetableVersion.Status.DRAFT
+              else TimetableVersion.Source.MANUAL)
+    return create_version(version.timetable, sessions, problem, report, source=source, user=user, parent=version,
+                          notes=notes or f"Copy of v{version.number}")
+
+
+def active_publication(timetable, on_date):
+    return timetable.publications.filter(effective_from__lte=on_date).select_related("version").order_by(
+        "-effective_from", "-created_at").first()
