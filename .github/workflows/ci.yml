@@ -1,0 +1,100 @@
+name: CI
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tt_app
+          POSTGRES_PASSWORD: tt_app_ci
+          POSTGRES_DB: timetable
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U tt_app -d timetable" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ci-only-insecure-key-0123456789abcdefghijklmnopqrstuvwxyz
+      DB_PASSWORD: tt_app_ci
+      READONLY_DB_PASSWORD: tt_readonly_ci
+      CELERY_TASK_ALWAYS_EAGER: "1"
+      SOLVER_WORKERS: "2"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Create the SELECT-only chatbot role
+        run: |
+          PGPASSWORD=tt_app_ci psql -h localhost -U tt_app -d timetable -v ON_ERROR_STOP=1 -c \
+            "CREATE ROLE tt_readonly LOGIN PASSWORD 'tt_readonly_ci'; ALTER ROLE tt_readonly SET default_transaction_read_only = on;"
+      - run: pip install -e ".[dev]" pip-audit
+      - run: ruff check .
+      - run: pip-audit --skip-editable
+      - name: Django deployment checks
+        run: python manage.py check --deploy --fail-level ERROR
+        env:
+          DJANGO_DEBUG: "0"
+          DJANGO_ALLOWED_HOSTS: ci.example.edu
+      - run: python manage.py makemigrations --check --dry-run
+      - run: pytest -o addopts="-q"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm audit --omit=dev
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tt_app
+          POSTGRES_PASSWORD: tt_app_ci
+          POSTGRES_DB: timetable
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U tt_app -d timetable" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t institution-timetable-engine:ci .
+      - name: Start the production image as a cloud platform would
+        run: |
+          docker run -d --name app --network host \
+            -e PORT=8000 -e DJANGO_DEBUG=0 -e DJANGO_SECRET_KEY="$(openssl rand -hex 32)" \
+            -e DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1 -e DJANGO_SSL_REDIRECT=1 \
+            -e DATABASE_URL=postgresql://tt_app:tt_app_ci@127.0.0.1:5432/timetable -e REDIS_URL=redis://127.0.0.1:6379/0 \
+            -e READONLY_DB_PASSWORD="$(openssl rand -hex 16)" -e RUN_WORKER=1 -e WEB_CONCURRENCY=1 -e SOLVER_WORKERS=2 \
+            -e SEED_DEMO=1 -e DEMO_ADMIN_PASSWORD=ci-smoke-pass-2026 \
+            -e DJANGO_SUPERUSER_EMAIL=root@ci.invalid -e DJANGO_SUPERUSER_PASSWORD=ci-root-pass-2026 \
+            institution-timetable-engine:ci
+      - name: Smoke test (health, app, sign-in, generation through the worker)
+        run: python3 deploy/smoke_test.py http://127.0.0.1:8000 --email admin@demo.edu --password ci-smoke-pass-2026 --wait 240
+      - name: Container logs
+        if: always()
+        run: docker logs app 2>&1 | tail -80

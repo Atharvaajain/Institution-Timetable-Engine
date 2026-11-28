@@ -1,0 +1,74 @@
+# Render Blueprint — free web service (Docker), free PostgreSQL and free Key Value (Redis-compatible).
+# Deploy: https://render.com/deploy?repo=https://github.com/Atharvaajain/Institution-Timetable-Engine
+# Free-tier notes: the web service sleeps after ~15 min idle (first request then takes ~1 min); free PostgreSQL
+# databases expire after 30 days unless upgraded. The generation worker runs inside the web container (RUN_WORKER=1).
+services:
+  - type: web
+    name: timetable-engine
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: ".onrender.com"
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        value: "https://*.onrender.com"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: timetable-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: timetable-redis
+          property: connectionString
+      - key: READONLY_DB_PASSWORD
+        generateValue: true
+      - key: RUN_WORKER
+        value: "1"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: GUNICORN_THREADS
+        value: "4"
+      - key: SOLVER_WORKERS
+        value: "1"
+      - key: SOLVER_MAX_SECONDS
+        value: "180"
+      # Asked for when the Blueprint is created (not stored in the repository):
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false
+      # Optional demo institution: set SEED_DEMO=1 and DEMO_ADMIN_PASSWORD in the dashboard.
+      - key: SEED_DEMO
+        value: "0"
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+      # Optional AI (openai | groq | gemini). Leave empty to run without AI.
+      - key: AI_PROVIDER
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: timetable-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []  # internal connections only
+
+databases:
+  - name: timetable-db
+    plan: free
+    region: singapore
+    databaseName: timetable
+    user: tt_app
+    postgresMajorVersion: "16"
+    ipAllowList: []  # internal connections only
