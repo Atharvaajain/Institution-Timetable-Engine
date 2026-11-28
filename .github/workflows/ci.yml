@@ -15,7 +15,7 @@ jobs:
           POSTGRES_PASSWORD: tt_app_ci
           POSTGRES_DB: timetable
         ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+        options: --health-cmd "pg_isready -U tt_app -d timetable" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: ci-only-insecure-key-0123456789abcdefghijklmnopqrstuvwxyz
@@ -27,8 +27,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
@@ -53,8 +53,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: npm
@@ -69,5 +69,5 @@ jobs:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker build -t institution-timetable-engine:ci .

@@ -82,14 +82,16 @@ def test_emergency_substitution_end_to_end(live, admin_client, django_capture_on
                if a["entry"] == s["entry"])
     dup = admin_client.post("/api/v1/overrides/", {"entry": s["entry"], "date": str(day), "kind": "CANCEL"}, format="json")
     assert dup.status_code == 409
-    if busy:
-        s2 = next(x for x in eff if x["entry"] != s["entry"] and x["status"] is None)
-        clash = admin_client.post("/api/v1/overrides/", {"entry": s["entry"], "date": str(day), "kind": "SUBSTITUTE",
-                                                         "substitute_faculty": busy["faculty"]}, format="json")
-        assert clash.status_code in (409, 422) and s2
     assert admin_client.post(f"/api/v1/overrides/{r.data['id']}/revoke/").status_code == 200
     eff = admin_client.get(f"/api/v1/effective-schedule/?batch={live['batch'].id}&from={day}&to={day}").data["sessions"]
     assert next(x for x in eff if x["entry"] == s["entry"])["status"] is None
+    # With the class back to normal, a teacher who is busy at that time (flagged by the suggestions) must be
+    # rejected by the shared validator. Whether such a teacher exists depends on the generated timetable.
+    if busy:
+        clash = admin_client.post("/api/v1/overrides/", {"entry": s["entry"], "date": str(day), "kind": "SUBSTITUTE",
+                                                         "substitute_faculty": busy["faculty"]}, format="json")
+        assert clash.status_code == 422, clash.data
+        assert any("double-booked" in v for v in clash.data["violations"])
 
 
 def test_room_change_move_and_cancel(live, admin_client):
